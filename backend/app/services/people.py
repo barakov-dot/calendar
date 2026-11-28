@@ -52,13 +52,40 @@ async def search(db: AsyncSession, role: str | None = None, q: str = "") -> list
         query = query.where(User.role == role)
     if text := q.strip().lstrip("@"):
         full = func.concat(User.first_name, " ", User.last_name)
+        # клиента находят и по названию его организации
+        by_company = (
+            select(CompanyMember.user_id)
+            .join(Company, Company.id == CompanyMember.company_id)
+            .where(
+                or_(
+                    Company.name.icontains(text, autoescape=True),
+                    Company.short_name.icontains(text, autoescape=True),
+                )
+            )
+        )
         query = query.where(
             or_(
                 full.icontains(text, autoescape=True),
                 User.username.icontains(text, autoescape=True),
+                User.id.in_(by_company),
             )
         )
     return [(user, total) for user, total in await db.execute(query)]
+
+
+async def client_company_names(db: AsyncSession) -> dict[int, list[str]]:
+    """id клиента → названия действующих организаций, к которым он привязан."""
+    name = func.coalesce(func.nullif(Company.short_name, ""), Company.name)
+    rows = await db.execute(
+        select(CompanyMember.user_id, name)
+        .join(Company, Company.id == CompanyMember.company_id)
+        .where(Company.is_archived.is_(False))
+        .order_by(func.lower(name))
+    )
+    found: dict[int, list[str]] = {}
+    for user_id, company in rows:
+        found.setdefault(user_id, []).append(company)
+    return found
 
 
 async def accountant_companies(db: AsyncSession, user: User) -> list[Company]:

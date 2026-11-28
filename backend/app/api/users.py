@@ -30,6 +30,8 @@ class PersonOut(BaseModel):
     connected: bool
     bot_blocked: bool
     companies_count: int = 0
+    # в списке: организации клиента
+    company_names: list[str] = Field(default_factory=list)
 
 
 class PersonCompany(BaseModel):
@@ -201,7 +203,14 @@ async def list_users(
     role: Role | None = None,
     q: Annotated[str, Query(max_length=100)] = "",
 ) -> list[PersonOut]:
-    return [PersonOut(**_person(user, total)) for user, total in await people.search(db, role, q)]
+    names = await people.client_company_names(db)
+    return [
+        PersonOut(
+            **_person(user, total),
+            company_names=names.get(user.id, []) if user.role == Role.CLIENT else [],
+        )
+        for user, total in await people.search(db, role, q)
+    ]
 
 
 @router.get("/users/{user_id}")

@@ -2,29 +2,37 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
-import { Badge, Button, Card, ErrorText, Field, Select } from '../../components/ui'
+import { Badge, Button, Card, ErrorText, Field, Select, Tabs } from '../../components/ui'
 import { api } from '../../lib/api'
 import { fullName } from '../../lib/format'
 import { type Person, personProblems } from '../../lib/people'
 import { ROLE_NAMES } from '../../lib/roles'
 
-/** Все пользователи сервиса. Только администратору. */
+type Group = 'staff' | 'clients'
+
+/** Сотрудники и клиенты на отдельных вкладках. Администратору и главному бухгалтеру. */
 export default function UsersList() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const role = params.get('role') ?? ''
+  const group: Group = params.get('group') === 'clients' ? 'clients' : 'staff'
+  const role = group === 'staff' ? (params.get('role') ?? '') : ''
+  const open = (next: Group, nextRole = '') =>
+    setParams(
+      { ...(next === 'clients' ? { group: next } : {}), ...(nextRole ? { role: nextRole } : {}) },
+      { replace: true },
+    )
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const users = useQuery({
-    queryKey: ['users', role, search],
-    queryFn: () => {
-      const query = new URLSearchParams({ q: search })
-      if (role) query.set('role', role)
-      return api<Person[]>(`/admin/users?${query}`)
-    },
+    queryKey: ['users', search],
+    queryFn: () => api<Person[]>(`/admin/users?${new URLSearchParams({ q: search })}`),
     placeholderData: keepPreviousData,
     refetchOnMount: 'always',
   })
+  const clients = users.data?.filter((person) => person.role === 'client') ?? []
+  const staff = users.data?.filter((person) => person.role !== 'client') ?? []
+  const shown =
+    group === 'clients' ? clients : staff.filter((person) => !role || person.role === role)
 
   const toggle = (id: number) => {
     const next = new Set(selected)
@@ -34,27 +42,37 @@ export default function UsersList() {
 
   return (
     <Card title="Пользователи">
+      <Tabs<Group>
+        tabs={[
+          ['staff', `Сотрудники${users.data ? ` · ${staff.length}` : ''}`],
+          ['clients', `Клиенты${users.data ? ` · ${clients.length}` : ''}`],
+        ]}
+        active={group}
+        onChange={(next) => open(next)}
+      />
       <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Field
-          label="Поиск по имени или @username"
+          label={
+            group === 'clients'
+              ? 'Поиск по имени, @username или организации'
+              : 'Поиск по имени или @username'
+          }
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <Select
-          label="Роль"
-          value={role}
-          onChange={(event) =>
-            setParams(event.target.value ? { role: event.target.value } : {}, { replace: true })
-          }
-        >
-          <option value="">Все роли</option>
-          {Object.entries(ROLE_NAMES).map(([key, title]) => (
-            <option key={key} value={key}>
-              {title}
-            </option>
-          ))}
-        </Select>
+        {group === 'staff' && (
+          <Select label="Роль" value={role} onChange={(event) => open('staff', event.target.value)}>
+            <option value="">Все роли</option>
+            {Object.entries(ROLE_NAMES)
+              .filter(([key]) => key !== 'client')
+              .map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
+          </Select>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -70,15 +88,22 @@ export default function UsersList() {
         )}
       </div>
       <p className="text-sm text-slate-500 dark:text-slate-400">
-        Сотрудников приглашают в разделе <Link to="/accountants" className="underline">«Команда»</Link>
-        , клиентов — из карточки организации.
+        {group === 'clients' ? (
+          'Клиентов приглашают из карточки организации.'
+        ) : (
+          <>
+            Сотрудников приглашают в разделе{' '}
+            <Link to="/accountants" className="underline">
+              «Команда»
+            </Link>
+            .
+          </>
+        )}
       </p>
       <ErrorText error={users.error} />
-      {users.data && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">Найдено: {users.data.length}</p>
-      )}
+      {users.data && shown.length === 0 && <p className="text-sm">Никого не найдено.</p>}
       <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-        {users.data?.map((person) => (
+        {shown.map((person) => (
           <li key={person.id} className="flex items-center gap-3">
             <input
               type="checkbox"
@@ -92,11 +117,18 @@ export default function UsersList() {
               className="min-w-0 flex-1 rounded-lg py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50"
             >
               <span className="block text-sm font-medium break-words">{fullName(person)}</span>
+              {person.role === 'client' && (
+                <span className="block text-sm break-words">
+                  {person.company_names.join(', ') || 'Не привязан к организации'}
+                </span>
+              )}
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
                 {[
-                  ROLE_NAMES[person.role],
+                  person.role !== 'client' && ROLE_NAMES[person.role],
                   person.username && `@${person.username}`,
-                  person.companies_count > 0 && `организаций: ${person.companies_count}`,
+                  person.role !== 'client' &&
+                    person.companies_count > 0 &&
+                    `организаций: ${person.companies_count}`,
                 ]
                   .filter(Boolean)
                   .join(' · ')}

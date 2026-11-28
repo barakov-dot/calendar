@@ -18,6 +18,7 @@ const card: PersonCard = {
   connected: true,
   bot_blocked: false,
   companies_count: 1,
+  company_names: [],
   telegram_id: 100500,
   pd_consent_at: '2026-11-27T09:00:00Z',
   created_at: '2026-11-27T09:00:00Z',

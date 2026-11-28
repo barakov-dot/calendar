@@ -10,6 +10,8 @@ export interface Person {
   connected: boolean
   bot_blocked: boolean
   companies_count: number
+  /** В списке: организации клиента. */
+  company_names: string[]
 }
 
 export interface PersonCard extends Person {

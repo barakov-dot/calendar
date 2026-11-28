@@ -76,6 +76,10 @@ async def test_list_all_with_filter_and_search(client, world):
     for query in ("борис ива", "@boris"):
         assert [item["first_name"] for item in await listed(client, world, q=query)] == ["Борис"]
     assert await listed(client, world, q="%") == []
+    linked = {item["first_name"]: item["company_names"] for item in everyone}
+    assert (linked["Пётр"], linked["Олег"], linked["Борис"]) == (["ООО «Ромашка»"], [], [])
+    # по названию организации находятся её клиенты
+    assert [item["first_name"] for item in await listed(client, world, q="ромашк")] == ["Пётр"]
 
 
 async def test_cards_of_accountant_and_client(client, db, world):
