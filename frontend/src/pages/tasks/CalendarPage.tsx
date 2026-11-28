@@ -20,6 +20,11 @@ export default function CalendarPage({ user }: { user: User }) {
   const items = tasks.data?.items ?? []
   const editable = canEdit(user.role)
   const selected = day?.startsWith(month) ? day : null
+  // без выбранного дня: в текущем месяце — что впереди, в других — весь месяц
+  const current = month === today.slice(0, 7)
+  const listed = items.filter((task) =>
+    selected ? task.due_date === selected : !current || task.due_date >= today,
+  )
 
   const move = (delta: number) => {
     setMonth(addMonths(month, delta))
@@ -61,22 +66,31 @@ export default function CalendarPage({ user }: { user: User }) {
               tasks={items}
               today={today}
               selected={selected}
-              onSelect={setDay}
+              // повторное нажатие снимает выбор дня
+              onSelect={(date) => setDay(date === selected ? null : date)}
             />
           </div>
-          <Card title={selected ? formatDate(selected) : 'Выберите день'}>
-            {selected ? (
-              <TaskTable
-                key={selected}
-                tasks={items.filter((task) => task.due_date === selected)}
-                today={today}
-                editable={editable}
-              />
-            ) : (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Нажмите на день в календаре, чтобы увидеть задачи.
-              </p>
+          <Card
+            title={
+              selected
+                ? formatDate(selected)
+                : current
+                  ? 'С сегодняшнего дня до конца месяца'
+                  : 'Весь месяц'
+            }
+          >
+            {selected && (
+              <Button variant="secondary" onClick={() => setDay(null)}>
+                Показать весь месяц
+              </Button>
             )}
+            <TaskTable
+              // новый список — новый выбор галочками
+              key={selected ?? month}
+              tasks={listed}
+              today={today}
+              editable={editable}
+            />
           </Card>
         </div>
       )}
