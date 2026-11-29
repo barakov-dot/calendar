@@ -16,7 +16,14 @@ interface Preferences {
   daily_digest: boolean
   digest_time: string | null
   timezone: string | null
-  defaults: { offsets_days: number[]; on_due_day: boolean; digest_time: string; timezone: string }
+  weekends: boolean | null
+  defaults: {
+    offsets_days: number[]
+    on_due_day: boolean
+    digest_time: string
+    timezone: string
+    weekends: boolean
+  }
 }
 
 interface Contacts {
@@ -83,6 +90,7 @@ function Form({
     digest: saved.daily_digest,
     time: saved.digest_time ?? defaults.digest_time,
     zone: saved.timezone ?? defaults.timezone,
+    weekends: saved.weekends ?? defaults.weekends,
   }
   const [form, setForm] = useState(initial)
   const change = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
@@ -96,6 +104,7 @@ function Form({
         daily_digest: form.digest,
         digest_time: form.time === initial.time ? saved.digest_time : form.time,
         timezone: form.zone === initial.zone ? saved.timezone : form.zone,
+        weekends: form.weekends === initial.weekends ? saved.weekends : form.weekends,
       }
       return api<Preferences>(URL, { method: 'PUT', body })
     },
@@ -112,8 +121,8 @@ function Form({
   return (
     <Card title="Утренние сообщения">
       <p className="text-sm text-slate-500 dark:text-slate-400">
-        В выбранное время бот присылает напоминания {client ? 'о платежах' : 'о сроках'}. Нет
-        сроков — нет и сообщений.
+        В выбранное время бот присылает одно сообщение с напоминаниями{' '}
+        {client ? 'о платежах' : 'о сроках'}. Нет сроков — нет и сообщения.
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Select
@@ -137,6 +146,16 @@ function Form({
           ))}
         </Select>
       </div>
+      <Checkbox
+        label="Присылать и в выходные и праздники"
+        checked={form.weekends}
+        onChange={(weekends) => change({ weekends })}
+      />
+      {!form.weekends && (
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          О том, что приходится на выходные, напомним в последний рабочий день перед ними.
+        </p>
+      )}
       <hr className="border-slate-200 dark:border-slate-800" />
       {client ? (
         <OffsetList

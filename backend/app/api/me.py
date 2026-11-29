@@ -29,6 +29,7 @@ class NotificationPreferences(BaseModel):
     daily_digest: bool = True
     digest_time: str | None = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     timezone: TimeZone | None = None
+    weekends: bool | None = None
 
 
 class Defaults(BaseModel):
@@ -36,6 +37,7 @@ class Defaults(BaseModel):
     on_due_day: bool
     digest_time: str
     timezone: str
+    weekends: bool
 
 
 class PreferencesOut(NotificationPreferences):
@@ -65,6 +67,7 @@ def _out(row: NotificationSettings | None) -> PreferencesOut:
             on_due_day=defaults.remind_on_due_day,
             digest_time=defaults.digest_time,
             timezone=get_settings().company.timezone,
+            weekends=not defaults.digest_workdays_only,
         ),
     )
 

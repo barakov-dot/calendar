@@ -159,5 +159,13 @@ def paid_button(task_id: int) -> list[InlineKeyboardButton]:
     return [InlineKeyboardButton(text="Оплатил", callback_data=f"paid:{task_id}")]
 
 
+def paid_choice(data: str, task: Task, company: Company | None) -> list[InlineKeyboardButton]:
+    """Кнопка «Оплатил» в общем сообщении: подписано, за что именно."""
+    what = f"{company_name(company)}: {task.title}" if company else task.title
+    text = f"Оплатил: {what}"
+    text = text if len(text) <= 60 else text[:59] + "…"
+    return [InlineKeyboardButton(text=text, callback_data=data)]
+
+
 def unpaid_button(task_id: int) -> list[InlineKeyboardButton]:
     return [InlineKeyboardButton(text="Отменить отметку", callback_data=f"unpaid:{task_id}")]

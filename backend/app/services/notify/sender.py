@@ -55,8 +55,19 @@ BATCH = 100
 # не более ~25 сообщений в секунду
 PAUSE_SECONDS = 0.05
 BACKOFF_SECONDS = (30, 60, 300, 900, 1800)
-# эти уведомления бухгалтеру объединяются в одно сообщение
+# эти уведомления бухгалтеру сводятся в общий список
 GROUPED = (NotificationType.FILL_AMOUNT, NotificationType.OVERDUE)
+# запланированные напоминания приходят человеку одним сообщением, в этом порядке
+SCHEDULED = (
+    NotificationType.DIGEST,
+    NotificationType.REMINDER,
+    NotificationType.OVERDUE,
+    NotificationType.FILL_AMOUNT,
+    NotificationType.SIGNATURE,
+    NotificationType.DEMAND,
+)
+# кнопок «Оплатил» под одним сообщением
+PAID_BUTTONS = 20
 
 
 @dataclass
@@ -323,6 +334,79 @@ async def _single(
     return Message(messages.client_reminder(task, company, current), buttons, [row])
 
 
+async def _bundle(
+    db: AsyncSession,
+    settings: AppSettings,
+    user: User,
+    rows: list[Notification],
+    current: date,
+) -> Message | None:
+    """Все запланированные напоминания человека одним сообщением."""
+    parts: list[tuple[str, Message]] = []
+    covered: list[Notification] = []
+    for kind in SCHEDULED:
+        chosen = [row for row in rows if row.type == kind]
+        if not chosen:
+            continue
+        if kind == NotificationType.DIGEST:
+            found = [await _digest(db, settings, user, chosen[0], current)]
+        elif kind in GROUPED and user.role != Role.CLIENT:
+            # просроченное уже перечислено в плане на сегодня
+            if kind == NotificationType.OVERDUE and parts and parts[0][0] == "digest":
+                covered += chosen
+                continue
+            found = [await _grouped(db, settings, user, chosen, current)]
+        else:
+            found = [await _single(db, settings, user, row, current) for row in chosen]
+        parts += [(kind, message) for message in found if message is not None]
+    if not parts:
+        return None
+    if len(parts) == 1 and not covered:
+        return parts[0][1]
+    return await _merge(db, settings, user, [message for _, message in parts], covered, current)
+
+
+async def _merge(
+    db: AsyncSession,
+    settings: AppSettings,
+    user: User,
+    found: list[Message],
+    covered: list[Notification],
+    current: date,
+) -> Message:
+    if len(found) == 1:
+        only = found[0]
+        return Message(only.text, only.keyboard, [*only.rows, *covered])
+    texts = [f"Напоминания на {messages.short(current)}"] if user.role == Role.CLIENT else []
+    left_out = 0
+    for message in found:
+        if len("\n\n".join([*texts, message.text])) > messages.MESSAGE_LIMIT - 60:
+            left_out += 1
+        else:
+            texts.append(message.text)
+    if left_out:
+        texts.append(f"…и ещё напоминаний: {left_out}. Они в календаре.")
+
+    payable = []
+    for message in found:
+        for line in message.keyboard.inline_keyboard if message.keyboard else []:
+            if line[0].callback_data and line[0].callback_data.startswith("paid:"):
+                task = await db.get(Task, message.rows[0].task_id)
+                payable.append(
+                    (line[0].callback_data, task, await db.get(Company, task.company_id))
+                )
+    several = len({company.id for _, _, company in payable}) > 1
+    buttons = [
+        messages.paid_choice(data, task, company if several else None)
+        for data, task, company in payable[:PAID_BUTTONS]
+    ]
+    return Message(
+        messages.clip("\n\n".join(texts)),
+        messages.keyboard(*buttons, messages.calendar_button(settings)),
+        [row for message in found for row in message.rows] + covered,
+    )
+
+
 async def _compose(
     db: AsyncSession,
     settings: AppSettings,
@@ -335,10 +419,8 @@ async def _compose(
     if rows[0].type == NotificationType.BROADCAST:
         item = await db.get(Broadcast, rows[0].broadcast_id)
         return Message(item.text, None, [rows[0]])
-    if rows[0].type == NotificationType.DIGEST:
-        return await _digest(db, settings, user, rows[0], current)
-    if rows[0].type in GROUPED and user.role != Role.CLIENT:
-        return await _grouped(db, settings, user, rows, current)
+    if rows[0].type in SCHEDULED:
+        return await _bundle(db, settings, user, rows, current)
     return await _single(db, settings, user, rows[0], current)
 
 
@@ -350,14 +432,11 @@ async def _next_group(db: AsyncSession, now: datetime) -> list[Notification]:
         .with_for_update(skip_locked=True)
     )
     first = await db.scalar(queue.order_by(Notification.id).limit(1))
-    if first is None or first.type not in GROUPED:
+    if first is None or first.type not in SCHEDULED:
         return [] if first is None else [first]
-    user = await db.get(User, first.user_id)
-    if user.role == Role.CLIENT:
-        return [first]
     return list(
         await db.scalars(
-            queue.where(Notification.user_id == first.user_id, Notification.type == first.type)
+            queue.where(Notification.user_id == first.user_id, Notification.type.in_(SCHEDULED))
             .order_by(Notification.id)
             .limit(BATCH)
         )

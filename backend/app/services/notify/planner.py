@@ -58,9 +58,7 @@ def reachable(user: type[User] = User):
     )
 
 
-async def _digests(db: AsyncSession, settings: AppSettings, clock: Clock, workday: bool) -> None:
-    if settings.notifications.digest_workdays_only and not workday:
-        return
+async def _digests(db: AsyncSession, settings: AppSettings, clock: Clock) -> None:
     roles = EDITORS
     if settings.notifications.assistant_reminders:
         roles = (*EDITORS, Role.ASSISTANT)
@@ -196,10 +194,12 @@ async def _reminders(db: AsyncSession, settings: AppSettings, current: date, clo
             else defaults.remind_on_due_day
         )
         left = (task.due_date - current).days
+        # сколько дней останется сегодня и в ближайшие выходные, когда писать не будем
+        days = range(left - clock.ahead(member.user_id), left + 1)
         if task.rule_code in PAYDAY_RULES:
-            wanted = left == 0
+            wanted = 0 in days
         else:
-            wanted = (left == 0 and on_day) or left in offsets
+            wanted = (0 in days and on_day) or any(day in offsets for day in days)
         if wanted:
             await clock.put(db, member.user_id, NotificationType.REMINDER, current, task.id)
 
@@ -215,12 +215,13 @@ async def _signatures(
     rows = await db.execute(
         _open_company_tasks().where(
             Task.signature_id.is_not(None),
-            Task.due_date.between(current, current + timedelta(days=thresholds[-1])),
+            Task.due_date.between(
+                current, current + timedelta(days=thresholds[-1] + clock.days_off)
+            ),
         )
     )
     for task, company in rows.all():
         left = (task.due_date - current).days
-        threshold = next(days for days in thresholds if days >= left)
         users = staff.recipients(company.id)
         if task.client_visible:
             users += await db.scalars(
@@ -234,6 +235,10 @@ async def _signatures(
                 )
             )
         for user_id in users:
+            soonest = max(left - clock.ahead(user_id), 0)
+            threshold = next((days for days in thresholds if days >= soonest), None)
+            if threshold is None:
+                continue
             await clock.put(
                 db,
                 user_id,
@@ -309,11 +314,19 @@ async def _demands(
 
 
 async def _overdue(
-    db: AsyncSession, settings: AppSettings, staff: _Staff, current: date, clock: Clock
+    db: AsyncSession,
+    settings: AppSettings,
+    staff: _Staff,
+    calendar: WorkCalendar,
+    current: date,
+    clock: Clock,
 ) -> None:
-    window = Task.due_date.between(
-        current - timedelta(days=OVERDUE_WINDOW_DAYS), current - timedelta(days=1)
-    )
+    # после долгих праздников захватываем и последний рабочий день перед ними
+    previous = current - timedelta(days=1)
+    while not calendar.is_workday(previous):
+        previous -= timedelta(days=1)
+    start = min(previous, current - timedelta(days=OVERDUE_WINDOW_DAYS))
+    window = Task.due_date.between(start, current - timedelta(days=1))
     # бухгалтеру — всегда, по всем задачам его компаний
     rows = await db.execute(_open_company_tasks().where(window))
     for task, company in rows.all():
@@ -361,13 +374,13 @@ async def plan(db: AsyncSession, settings: AppSettings, now: datetime) -> None:
     await _sign_receipts(db, current, time_now)
     await db.flush()
     # каждому — в его время: пока оно не наступило, напоминание не ставится в очередь
-    clock = await Clock.load(db, settings, now, current)
-    await _digests(db, settings, clock, calendar.is_workday(current))
+    clock = await Clock.load(db, settings, calendar, now, current)
+    await _digests(db, settings, clock)
     staff = await _staff(db, settings, current)
     await _fill_amount(db, settings, staff, calendar, current, clock)
     await _reminders(db, settings, current, clock)
     await _signatures(db, settings, staff, current, clock)
     await _demands(db, settings, staff, calendar, current, clock)
     if settings.notifications.overdue_notify:
-        await _overdue(db, settings, staff, current, clock)
+        await _overdue(db, settings, staff, calendar, current, clock)
     await db.commit()

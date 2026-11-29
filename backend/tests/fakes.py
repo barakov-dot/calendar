@@ -44,6 +44,7 @@ class FakeTelegram:
         self.sent: list[tuple[int, str]] = []
         self.keyboards: list[list[dict]] = []  # кнопки каждого отправленного сообщения
         self.edited: list[str] = []
+        self.edited_keyboards: list[list[list[dict]]] = []  # кнопки исправленных сообщений
         self.documents: list[tuple[int, str, bytes]] = []  # (чат, имя, содержимое)
         self.answers: list[str] = []  # ответы на нажатия кнопок
         self.menu_urls: list[str | None] = []
@@ -154,6 +155,8 @@ class FakeTelegram:
             }
         elif method == "editMessageText":
             self.edited.append(data["text"])
+            markup = json.loads(data.get("reply_markup") or "{}")
+            self.edited_keyboards.append(markup.get("inline_keyboard", []))
         elif method == "sendMessage":
             markup = json.loads(data.get("reply_markup") or "{}")
             self.keyboards.append(sum(markup.get("inline_keyboard", []), []))

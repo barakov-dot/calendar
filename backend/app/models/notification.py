@@ -51,6 +51,8 @@ class NotificationSettings(Base):
     # во сколько по своему времени получать напоминания о сроках
     digest_time: Mapped[str | None] = mapped_column(String(5))
     timezone: Mapped[str | None] = mapped_column(String(40))
+    # присылать напоминания и в нерабочие дни; пусто — как в настройках сервиса
+    weekends: Mapped[bool | None]
 
 
 class Broadcast(Base):

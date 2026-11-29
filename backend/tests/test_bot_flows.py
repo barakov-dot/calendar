@@ -42,9 +42,11 @@ class Chat:
         await self.dispatcher.feed_raw_update(self.bot, self.telegram.updates[-1])
         return self.telegram.sent[-1][1]
 
-    async def press(self, data: str, user_id: int = USER_ID) -> None:
+    async def press(self, data: str, user_id: int = USER_ID, keyboard: list | None = None) -> None:
         self._update_id += 1
         update_ = self.telegram.send_callback(self._update_id, user_id, data)
+        if keyboard:
+            update_["callback_query"]["message"]["reply_markup"] = {"inline_keyboard": keyboard}
         await self.dispatcher.feed_raw_update(self.bot, update_)
 
     async def command(self, text: str, user_id: int) -> str:
@@ -295,6 +297,20 @@ async def test_forged_buttons(chat, db, data):
 
     assert await task_status(db, task_id) == "planned"
     assert chat.telegram.answers[-1] == ACCESS_BY_INVITE
+
+
+async def test_paying_one_of_several_keeps_other_buttons(chat, db):
+    _, payer, task_id = await payment_world(db)
+    keyboard = [
+        [{"text": "Оплатил: Налог", "callback_data": f"paid:{task_id}"}],
+        [{"text": "Оплатил: Взносы", "callback_data": "paid:999"}],
+    ]
+
+    await chat.press(f"paid:{task_id}", keyboard=keyboard)
+
+    assert await task_status(db, task_id) == "paid"
+    assert f"{MARKED} — Налог" in chat.telegram.edited[-1]
+    assert [line[0]["callback_data"] for line in chat.telegram.edited_keyboards[-1]] == ["paid:999"]
 
 
 async def test_today_and_week_commands(chat, db):

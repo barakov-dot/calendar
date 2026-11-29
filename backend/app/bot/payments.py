@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy import select
 
 from app.core.db import get_sessionmaker
@@ -20,6 +20,24 @@ ACCESS_BY_INVITE = "Доступ по приглашению"
 NOTHING = "На этот период открытых задач нет."
 MARKED = "✓ Отмечено: оплачено"
 UNMARKED = "Отметка отменена, платёж снова ждёт оплаты"
+
+
+async def _answered(callback: CallbackQuery, note: str) -> None:
+    """Дописывает итог и убирает нажатую кнопку, чтобы действие не повторили по ошибке.
+
+    В общем напоминании остальные платежи можно отметить дальше.
+    """
+    markup = callback.message.reply_markup
+    lines = markup.inline_keyboard if markup else []
+    rest = [line for line in lines if line[0].callback_data != callback.data]
+    pressed = [line[0].text for line in lines if line[0].callback_data == callback.data]
+    keyboard = None
+    if any(line[0].callback_data for line in rest):
+        keyboard = InlineKeyboardMarkup(inline_keyboard=rest)
+    if pressed and pressed[0].startswith("Оплатил: "):
+        note = f"{note} — {pressed[0].removeprefix('Оплатил: ')}"
+    text = f"{callback.message.text}\n\n{note}"
+    await callback.message.edit_text(text[:4096], reply_markup=keyboard)
 
 
 def build_router(store: SettingsStore) -> Router:
@@ -79,8 +97,7 @@ def build_router(store: SettingsStore) -> Router:
                 return
         await callback.answer(note)
         if isinstance(callback.message, Message):
-            # кнопки убираются, чтобы действие не повторили по ошибке
-            await callback.message.edit_text(f"{callback.message.text}\n\n{note}")
+            await _answered(callback, note)
 
     @router.callback_query(F.data.startswith("paid:"))
     async def paid(callback: CallbackQuery) -> None:

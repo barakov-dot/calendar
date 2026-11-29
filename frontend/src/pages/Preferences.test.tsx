@@ -13,11 +13,13 @@ const saved = {
   daily_digest: true,
   digest_time: null,
   timezone: null,
+  weekends: null,
   defaults: {
     offsets_days: [7, 3, 1],
     on_due_day: true,
     digest_time: '09:00',
     timezone: 'Europe/Moscow',
+    weekends: false,
   },
 }
 
@@ -93,6 +95,21 @@ describe('настройки напоминаний клиента', () => {
       digest_time: null,
       timezone: null,
     })
+  })
+
+  it('выходные выключены, пока их не включат', async () => {
+    const { bodies, actions } = setup()
+    const box = (await screen.findByRole('checkbox', {
+      name: 'Присылать и в выходные и праздники',
+    })) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    screen.getByText(/напомним в последний рабочий день/)
+
+    await actions.click(box)
+    await actions.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ weekends: true, digest_time: null })
   })
 
   it.each([

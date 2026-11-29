@@ -42,7 +42,7 @@ export default function NotificationsTab({
         onChange={(event) => change({ digest_time: event.target.value })}
       />
       <Checkbox
-        label="Дайджест только по рабочим дням"
+        label="Напоминания только по рабочим дням (каждый может изменить это у себя)"
         checked={form.digest_workdays_only}
         onChange={(digest_workdays_only) => change({ digest_workdays_only })}
       />

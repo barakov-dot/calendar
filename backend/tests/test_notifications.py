@@ -243,9 +243,10 @@ async def test_accountant_messages_are_grouped(db, world, bot, telegram):
 
     await send(db, bot)
 
-    grouped = [text for chat, text in telegram.sent if text.startswith("Заполните сумму: 3")]
-    assert len(grouped) == 1
-    assert all(f"П{number}" in grouped[0] for number in range(3))
+    # план на день и «заполните сумму» — одним сообщением
+    (text,) = [text for chat, text in telegram.sent if chat == 100]
+    assert text.startswith("Доброе утро") and "Заполните сумму: 3" in text
+    assert all(f"П{number}" in text.split("Заполните сумму")[1] for number in range(3))
 
 
 async def test_queue_waits_while_telegram_is_unavailable(db, world, telegram, secrets):
@@ -348,8 +349,8 @@ async def test_circles_in_every_list(db, world, bot, telegram):
     digest = next(text for chat, text in telegram.sent if text.startswith("Доброе утро"))
     lines = {line.split(" ")[0] for line in digest.splitlines() if "Через" in line}
     assert lines == {"🔴", "🟡", "🟢"}
-    reminders = [text for chat, text in telegram.sent if chat == 200]
-    assert {text[0] for text in reminders} == {"🔴", "🟡", "🟢"}
+    (reminder,) = [text for chat, text in telegram.sent if chat == 200]
+    assert {part[0] for part in reminder.split("\n\n")[1:]} == {"🔴", "🟡", "🟢"}
 
 
 @pytest.mark.parametrize("rule", ["salary_advance", "salary_payment"])
@@ -410,3 +411,69 @@ async def test_time_zone_is_saved_and_checked(client, world):
     assert saved.json()["timezone"] == "Asia/Omsk", saved.text
     assert saved.json()["defaults"]["timezone"] == "Europe/Moscow"
     assert wrong.status_code == 422
+
+
+async def test_client_gets_one_message_with_all_payments(db, world, bot, telegram):
+    first = await add_task(db, world["company"], day(1), title="НДС")
+    second = await add_task(db, world["company"], day(1), title="Взносы")
+    await run_plan(db)
+
+    await send(db, bot)
+
+    sent = [
+        (text, keyboard)
+        for (chat, text), keyboard in zip(telegram.sent, telegram.keyboards, strict=True)
+        if chat == 200
+    ]
+    assert len(sent) == 1
+    text, buttons = sent[0]
+    assert text.startswith("Напоминания на 26.11") and "НДС" in text and "Взносы" in text
+    assert [(button["text"], button.get("callback_data")) for button in buttons] == [
+        ("Оплатил: НДС", f"paid:{first.id}"),
+        ("Оплатил: Взносы", f"paid:{second.id}"),
+        ("Открыть календарь", None),
+    ]
+    assert set(await statuses(db)) == {"sent"}
+
+
+# суббота 28.11 и воскресенье 29.11; пятница — 27.11
+FRIDAY = datetime(2026, 11, 27, 7, 0, tzinfo=UTC)
+SATURDAY = datetime(2026, 11, 28, 7, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("moment", [SATURDAY, SATURDAY + timedelta(days=1)])
+async def test_nothing_on_days_off_unless_chosen(db, world, moment):
+    task = await add_task(db, world["company"], date(2026, 11, 30), amount_kopecks=None)
+    await add_task(db, world["company"], date(2026, 11, 27))
+
+    assert await run_plan(db, moment) == set()
+
+    db.add(NotificationSettings(user_id=world["payer"].id, weekends=True, offsets_days=[2, 1]))
+    await db.commit()
+    found = await run_plan(db, moment)
+
+    assert {user for user, _, _ in found} == {world["payer"].id}
+    assert (world["payer"].id, "reminder", task.id) in found
+
+
+async def test_friday_covers_the_weekend(db, world):
+    # за 2 и за 1 день до срока приходятся на субботу и воскресенье
+    monday = await add_task(db, world["company"], date(2026, 11, 30))
+    sunday = await add_task(db, world["company"], date(2026, 11, 29))
+    later = await add_task(db, world["company"], date(2026, 12, 2))
+    db.add(NotificationSettings(user_id=world["payer"].id, offsets_days=[1], on_due_day=True))
+    await db.commit()
+
+    found = await run_plan(db, FRIDAY)
+
+    mine = {task for user, kind, task in found if (user, kind) == (world["payer"].id, "reminder")}
+    assert mine == {monday.id, sunday.id}
+    assert later.id not in mine
+
+
+async def test_overdue_survives_new_year_holidays(db, world):
+    task = await add_task(db, world["company"], date(2026, 12, 30))
+
+    found = await run_plan(db, datetime(2027, 1, 11, 7, 0, tzinfo=UTC))
+
+    assert (world["accountant"].id, "overdue", task.id) in found

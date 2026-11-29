@@ -120,6 +120,7 @@ class RosstatSettings(Section):
 
 class NotificationSettings(Section):
     digest_time: str = Field("09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # напоминания о сроках только по рабочим дням; каждый может изменить это у себя
     digest_workdays_only: bool = True
     default_client_offsets_days: list[int] = Field(default_factory=lambda: [7, 3, 1])
     remind_on_due_day: bool = True
