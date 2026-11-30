@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import accessible_company_ids_query, visible_task_condition
-from app.models import Company, Task, TaskKind, User
+from app.models import Company, Task, TaskKind, TaskSource, User
 from app.services.task_state import before_start
 
 # порядок столбцов с одним сроком: сначала документы, потом платежи
@@ -58,6 +58,8 @@ async def build(
                 "key": key,
                 "title": task.title,
                 "kind": task.kind,
+                # платёж, заведённый людьми (аренда и т. п.), а не по налоговым правилам
+                "own_payment": task.source == TaskSource.CUSTOM and task.kind == TaskKind.PAYMENT,
                 # дата в заголовке — обычная, а не перенесённая у одной организации
                 "due_date": task.due_date,
                 "moved": task.due_overridden,

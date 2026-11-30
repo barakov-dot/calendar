@@ -20,6 +20,8 @@ class Column(BaseModel):
     title: str
     kind: str
     due_date: date
+    # платёж из своей задачи или напоминания
+    own_payment: bool
 
 
 class Row(BaseModel):

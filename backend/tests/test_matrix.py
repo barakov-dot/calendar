@@ -107,6 +107,21 @@ async def test_limited_to_accessible(client, db, world, user, companies):
     )
 
 
+async def test_own_payments_are_marked(client, db, world):
+    alpha = world["alpha"]
+    await add(db, alpha, "Аренда", "payment")
+    await add(db, alpha, "Налог", "payment", **rule(rule_code="nds_payment"))
+    await add(db, alpha, "Свой отчёт", "report")
+
+    found = await matrix(client, world["admin"])
+
+    assert {column["title"]: column["own_payment"] for column in found["columns"]} == {
+        "Аренда": True,
+        "Налог": False,
+        "Свой отчёт": False,
+    }
+
+
 async def test_period_is_checked(client, world):
     headers = auth(world["admin"])
     for params in (

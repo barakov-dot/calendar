@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
-import { Button, ErrorText, Field, Select } from '../../components/ui'
+import { Button, Checkbox, ErrorText, Field, Select } from '../../components/ui'
 import { api } from '../../lib/api'
 import { formatDate, formatKopecks } from '../../lib/company'
 import { monthTitle, STATUS_NAMES, todayIso, type Tone, toneOf } from '../../lib/tasks'
@@ -56,6 +56,8 @@ export default function MatrixPage() {
   const entity = (
     Object.keys(ENTITY_CHOICES).includes(params.get('entity') ?? '') ? params.get('entity') : 'all'
   ) as EntityChoice
+  // свои платежи по умолчанию скрыты: в адресе хранится только включение
+  const hideOwn = params.get('own') !== 'show'
   const change = (key: string, value: string) =>
     setParams(
       (before) => {
@@ -120,15 +122,21 @@ export default function MatrixPage() {
           ))}
         </Select>
       </div>
+      <Checkbox
+        label="Скрывать свои платежи (аренда и другие отдельные задачи)"
+        checked={hideOwn}
+        onChange={(hide) => change('own', hide ? 'hide' : 'show')}
+      />
       <ErrorText error={matrix.error} />
       {matrix.isPending && <p className="text-sm">Загружаем…</p>}
       {matrix.data && (
         <Table
           // новый период и отбор снова начинаются с сегодняшнего дня
-          key={`${period} ${show} ${entity}`}
+          key={`${period} ${show} ${entity} ${hideOwn}`}
           data={matrix.data}
           show={show}
           entity={entity}
+          hideOwn={hideOwn}
           search={search.trim().toLowerCase()}
         />
       )}
@@ -140,11 +148,13 @@ function Table({
   data,
   show,
   entity,
+  hideOwn,
   search,
 }: {
   data: Matrix
   show: Show
   entity: EntityChoice
+  hideOwn: boolean
   search: string
 }) {
   const chosen = data.companies.filter((item) => entity === 'all' || item.entity_type === entity)
@@ -155,7 +165,8 @@ function Table({
     data.cells.filter((cell) => ids.has(cell.company_id)).map((cell) => cell.column),
   )
   const columns = data.columns.filter(
-    (column) => used.has(column.key) && matches(show, column.kind),
+    (column) =>
+      used.has(column.key) && matches(show, column.kind) && !(hideOwn && column.own_payment),
   )
   const cells = new Map<string, MatrixCell[]>()
   for (const cell of data.cells) {

@@ -22,10 +22,11 @@ const cell = (task_id: number, column: string, extra: Partial<MatrixCell>): Matr
 const data: Matrix = {
   today: '2026-11-30',
   columns: [
-    { key: 'a', title: 'РСВ', kind: 'report', due_date: '2026-11-25' },
-    { key: 'b', title: 'Уведомление', kind: 'notice', due_date: '2026-11-25' },
-    { key: 'c', title: 'НДС', kind: 'payment', due_date: '2026-12-28' },
-    { key: 'd', title: 'Старое', kind: 'report', due_date: '2026-12-29' },
+    { key: 'a', title: 'РСВ', kind: 'report', due_date: '2026-11-25', own_payment: false },
+    { key: 'b', title: 'Уведомление', kind: 'notice', due_date: '2026-11-25', own_payment: false },
+    { key: 'c', title: 'НДС', kind: 'payment', due_date: '2026-12-28', own_payment: false },
+    { key: 'd', title: 'Старое', kind: 'report', due_date: '2026-12-29', own_payment: false },
+    { key: 'e', title: 'Аренда', kind: 'payment', due_date: '2026-12-30', own_payment: true },
   ],
   companies: [
     { id: 1, name: 'Альфа', entity_type: 'ooo' },
@@ -36,6 +37,7 @@ const data: Matrix = {
     cell(12, 'b', {}),
     cell(13, 'c', { due_date: '2026-12-28', amount_kopecks: 100_00 }),
     cell(14, 'd', { status: 'not_required', due_date: '2026-12-29' }),
+    cell(15, 'e', { due_date: '2026-12-30' }),
   ],
 }
 
@@ -89,6 +91,19 @@ describe('сводная таблица', () => {
     await user.selectOptions(screen.getByLabelText('Компании'), 'ooo')
     screen.getByRole('rowheader', { name: 'Альфа' })
     expect(screen.queryByRole('rowheader', { name: 'Бета' })).toBeNull()
+  })
+
+  it('скрывает свои платежи, пока галочку не снимут', async () => {
+    const user = setup()
+    await screen.findByRole('columnheader', { name: /НДС/ })
+    const box = screen.getByRole('checkbox', { name: /Скрывать свои платежи/ }) as HTMLInputElement
+
+    expect(box.checked).toBe(true)
+    expect(screen.queryByRole('columnheader', { name: /Аренда/ })).toBeNull()
+
+    await user.click(box)
+
+    screen.getByRole('columnheader', { name: /Аренда/ })
   })
 
   it.each([

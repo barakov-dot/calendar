@@ -5,6 +5,8 @@ export interface MatrixColumn {
   title: string
   kind: TaskKind
   due_date: string
+  /** Платёж из своей задачи или напоминания: аренда и т. п. */
+  own_payment: boolean
 }
 
 export interface MatrixCell {
