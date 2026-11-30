@@ -147,7 +147,11 @@ describe('требования', () => {
     await waitFor(() => expect(save).toHaveProperty('disabled', false))
     await user.click(save)
 
-    await screen.findByText('Подписать квитанцию о приёме')
+    // возвращаемся к списку с подтверждением
+    await screen.findByText(/Требование сохранено/)
+    expect(screen.queryByRole('button', { name: 'Сохранить требование' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Открыть' }).getAttribute('href')).toBe('/demands/7')
+    screen.getByLabelText('Загрузить требование')
     const created = calls.find((call) => call.url === '/api/demands' && call.method === 'POST')!
     expect(created.body).toMatchObject({
       company_id: 1,

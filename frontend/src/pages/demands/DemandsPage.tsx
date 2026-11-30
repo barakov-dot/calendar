@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import FileDrop from '../../components/FileDrop'
 import { Alert, Button, ErrorText, Select, Tabs } from '../../components/ui'
@@ -25,8 +25,21 @@ interface Draft {
   companyId: number
 }
 
-function NewDemand({ draft, onClose }: { draft: Draft; onClose: () => void }) {
-  const navigate = useNavigate()
+interface Saved {
+  demand: Demand
+  // требование заведено, а документ загрузить не удалось
+  fileFailed: boolean
+}
+
+function NewDemand({
+  draft,
+  onClose,
+  onSaved,
+}: {
+  draft: Draft
+  onClose: () => void
+  onSaved: (saved: Saved) => void
+}) {
   const queryClient = useQueryClient()
   const refresh = useRefreshTasks()
   const found = draft.found
@@ -55,7 +68,7 @@ function NewDemand({ draft, onClose }: { draft: Draft; onClose: () => void }) {
     }
     refresh()
     void queryClient.invalidateQueries({ queryKey: ['demands'] })
-    await navigate(`/demands/${created.id}${failed ? '?file=failed' : ''}`)
+    onSaved({ demand: created, fileFailed: failed })
   }
 
   return (
@@ -96,13 +109,26 @@ export default function DemandsPage({ user }: { user: User }) {
   const [params] = useSearchParams()
   const [company, setCompany] = useState(params.get('company') ?? '')
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [saved, setSaved] = useState<Saved | null>(null)
+  // после сохранения — список, где новое требование сразу видно
+  const showSaved = (result: Saved) => {
+    setDraft(null)
+    setSaved(result)
+    setTab(result.demand.closed ? 'closed' : 'open')
+    if (company && Number(company) !== result.demand.company_id) setCompany('')
+    window.scrollTo?.(0, 0)
+  }
+  const start = (next: Draft) => {
+    setSaved(null)
+    setDraft(next)
+  }
   const recognize = useMutation({
     mutationFn: async (file: File) => ({
       file,
       companyId: Number(params.get('company') ?? 0),
       found: await api<Recognized>('/demands/recognize', { method: 'POST', file }),
     }),
-    onSuccess: setDraft,
+    onSuccess: start,
   })
 
   const all = demands.data ?? []
@@ -118,7 +144,7 @@ export default function DemandsPage({ user }: { user: User }) {
       <div className="space-y-4">
         <h1 className="text-2xl font-bold">Требования</h1>
         {draft.file && <p className="text-sm break-all">{draft.file.name}</p>}
-        <NewDemand draft={draft} onClose={() => setDraft(null)} />
+        <NewDemand draft={draft} onClose={() => setDraft(null)} onSaved={showSaved} />
       </div>
     )
   }
@@ -126,6 +152,16 @@ export default function DemandsPage({ user }: { user: User }) {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Требования</h1>
+      {saved && (
+        <Alert kind={saved.fileFailed ? 'warning' : 'success'}>
+          Требование сохранено: {saved.demand.name.toLowerCase()}
+          {saved.demand.number && ` № ${saved.demand.number}`}, {saved.demand.company_name}.{' '}
+          {saved.fileFailed && 'Файл не загрузился: приложите его на странице требования. '}
+          <Link to={`/demands/${saved.demand.id}`} className="font-semibold underline">
+            Открыть
+          </Link>
+        </Alert>
+      )}
       {editable && (
         <>
           <FileDrop
@@ -138,7 +174,7 @@ export default function DemandsPage({ user }: { user: User }) {
           {recognize.isPending && <p className="text-sm">Читаем файл…</p>}
           <ErrorText error={recognize.error} />
           <Button variant="secondary" onClick={() =>
-              setDraft({ file: null, found: null, companyId: Number(company) })
+              start({ file: null, found: null, companyId: Number(company) })
             }>
             Добавить без файла
           </Button>
@@ -170,7 +206,7 @@ export default function DemandsPage({ user }: { user: User }) {
       {demands.data && shown.length === 0 && (
         <p className="py-6 text-center text-slate-500 dark:text-slate-400">Требований нет.</p>
       )}
-      <DemandCards demands={shown} />
+      <DemandCards demands={shown} highlight={saved?.demand.id} />
     </div>
   )
 }

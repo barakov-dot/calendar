@@ -35,9 +35,12 @@ function Step({ title, step, today }: { title: string; step: DemandStep | null; 
 export default function DemandCards({
   demands,
   showCompany = true,
+  highlight,
 }: {
   demands: Demand[]
   showCompany?: boolean
+  /** Только что сохранённое требование обводится рамкой. */
+  highlight?: number
 }) {
   const today = todayIso()
   return (
@@ -46,7 +49,7 @@ export default function DemandCards({
         <li key={item.id}>
           <Link
             to={`/demands/${item.id}`}
-            className="block h-full space-y-1 rounded-xl border border-slate-200 bg-white p-4 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/50"
+            className={`block h-full space-y-1 rounded-xl border bg-white p-4 hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/50 ${item.id === highlight ? 'border-green-600 ring-2 ring-green-600' : 'border-slate-200 dark:border-slate-800'}`}
           >
             {showCompany && (
               <span className="block font-semibold break-words">{item.company_name}</span>

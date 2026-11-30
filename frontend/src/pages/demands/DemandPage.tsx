@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import FileDrop from '../../components/FileDrop'
 import FilePreview from '../../components/FilePreview'
@@ -67,7 +67,6 @@ function Loaded({
 }) {
   const refresh = useRefreshDemand()
   const navigate = useNavigate()
-  const [params] = useSearchParams()
   const [editing, setEditing] = useState(false)
   const remove = useMutation({
     mutationFn: () => api(`/demands/${demand.id}`, { method: 'DELETE' }),
@@ -108,9 +107,6 @@ function Loaded({
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="min-w-0 space-y-4">
-        {params.get('file') === 'failed' && !demand.filename && (
-          <Alert kind="error">Требование сохранено, но файл не загрузился. Приложите его.</Alert>
-        )}
         <Card title={`${demand.name}${demand.number ? ` № ${demand.number}` : ''}`}>
           <p className="text-sm">
             {client ? (

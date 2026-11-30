@@ -235,7 +235,7 @@ export default function DemandForm({
       <ErrorText error={dates.error ?? save.error} />
       <div className="flex flex-wrap gap-2">
         <Button disabled={!ready || save.isPending} onClick={() => save.mutate()}>
-          {submitLabel}
+          {save.isPending ? 'Сохраняем…' : submitLabel}
         </Button>
         <Button variant="secondary" onClick={onCancel}>
           Отмена
