@@ -7,6 +7,7 @@ import { navClass } from '../lib/navClass'
 import { canEdit, isManager, ROLE_NAMES } from '../lib/roles'
 import { dayTitle, todayIso } from '../lib/tasks'
 import type { User } from '../lib/types'
+import { useClientTable } from '../lib/useClientTable'
 import { needsAttention, useCompanies } from '../lib/useCompanies'
 import {
   BellIcon,
@@ -216,17 +217,25 @@ function StaffLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
 }
 
 const CLIENT_LINKS: Entry[] = [
-  { to: '/', title: 'Таблица', Symbol: GridIcon, also: ['/table'] },
-  { to: '/payments', title: 'Платежи', Symbol: ListIcon },
   { to: '/calendar', title: 'Календарь', Symbol: CalendarIcon },
   { to: '/history', title: 'История', Symbol: HistoryIcon },
 ]
+/** С таблицей главная — она, без таблицы — платежи. */
+const clientStart = (table: boolean): Entry[] =>
+  table
+    ? [
+        { to: '/', title: 'Таблица', Symbol: GridIcon, also: ['/table'] },
+        { to: '/payments', title: 'Платежи', Symbol: ListIcon },
+      ]
+    : [{ to: '/', title: 'Платежи', Symbol: ListIcon, also: ['/payments'] }]
 const CLIENT_SETTINGS: Entry = { to: '/preferences', title: 'Настройки', Symbol: GearIcon }
 
 /** Клиент: на телефоне кнопки внизу, на широком экране меню слева. */
 function ClientLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
   const demands = useDemandsEntry()
-  const entries = [...CLIENT_LINKS, demands, CLIENT_SETTINGS]
+  const table = useClientTable()
+  const path = useLocation().pathname
+  const entries = [...clientStart(table), ...CLIENT_LINKS, demands, CLIENT_SETTINGS]
   return (
     <div className="min-h-screen lg:flex">
       <aside className="hidden border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col dark:border-slate-800 dark:bg-slate-900">
@@ -237,7 +246,9 @@ function ClientLayout({ user, onLogout }: { user: User; onLogout: () => void }) 
               key={entry.to}
               to={entry.to}
               end={entry.to === '/'}
-              className={({ isActive }) => `${navClass({ isActive })} !flex items-center gap-2`}
+              className={({ isActive }) =>
+                `${navClass({ isActive: isActive || isInside(entry, path) })} !flex items-center gap-2`
+              }
             >
               <entry.Symbol className="size-5" />
               <span className="flex-1">{entry.title}</span>

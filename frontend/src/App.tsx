@@ -11,7 +11,7 @@ import ClientTaskPage from './pages/client/ClientTaskPage'
 import Preferences from './pages/Preferences'
 import Declarations from './pages/declarations/Declarations'
 import Home from './pages/Home'
-import MatrixPage from './pages/matrix/MatrixPage'
+import TablePage from './pages/TablePage'
 import DemandPage from './pages/demands/DemandPage'
 import DemandsPage from './pages/demands/DemandsPage'
 import CompaniesList from './pages/companies/CompaniesList'
@@ -64,7 +64,7 @@ export default function App() {
         {user ? (
           <Route element={<Layout user={user} onLogout={logout} />}>
             <Route index element={<Home user={user} />} />
-            <Route path="table" element={<MatrixPage />} />
+            <Route path="table" element={<TablePage user={user} />} />
             {user.role !== 'assistant' && (
               <Route path="preferences" element={<Preferences user={user} onLogout={logout} />} />
             )}

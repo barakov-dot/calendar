@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -70,5 +70,27 @@ describe('меню', () => {
       '1Требования',
       'Настройки',
     ])
+  })
+
+  it('на телефоне и в Mini App у клиента таблицы нет, первыми идут платежи', async () => {
+    cleanup()
+    // узкий экран
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    const menu = setup('client')
+
+    await menu().findByLabelText('открытых требований: 1')
+    expect(titles(menu().getAllByRole('link'))).toEqual([
+      'Платежи',
+      'Календарь',
+      'История',
+      '1Требования',
+      'Настройки',
+    ])
+    expect(menu().getByRole('link', { name: 'Платежи' }).getAttribute('href')).toBe('/')
+    vi.unstubAllGlobals()
   })
 })
