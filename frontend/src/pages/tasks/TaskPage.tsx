@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import Attachments from '../../components/Attachments'
 import TextArea from '../../components/TextArea'
@@ -20,6 +20,7 @@ import {
 } from '../../lib/tasks'
 import type { Role, User } from '../../lib/types'
 import { useBulkStatus, useRefreshTasks } from '../../lib/useTasks'
+import { useWide } from '../../lib/useWide'
 
 export default function TaskPage({ user }: { user: User }) {
   const id = Number(useParams().id)
@@ -234,6 +235,9 @@ function EditForm({ task }: { task: TaskDetail }) {
   const initial = editableFields(task)
   const [form, setForm] = useState(initial)
   const refresh = useRefreshTasks()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const wide = useWide()
   const change = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
   // эти поля меняются через подпись или требование
   const owned = !!task.signature_id || !!task.demand_id || !!task.rosstat_form_id
@@ -251,7 +255,15 @@ function EditForm({ task }: { task: TaskDetail }) {
   }
   const save = useMutation({
     mutationFn: () => api(`/tasks/${task.id}`, { method: 'PATCH', body }),
-    onSuccess: refresh,
+    onSuccess: () => {
+      refresh()
+      // назад к списку, из которого открыли задачу (с его отбором), иначе — в «Задачи»
+      const from = (location.state as { from?: string } | null)?.from
+      void navigate(from ?? (wide ? '/tasks' : '/'), {
+        replace: true,
+        state: { saved: form.title },
+      })
+    },
   })
 
   return (

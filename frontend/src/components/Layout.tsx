@@ -25,6 +25,7 @@ import {
   UploadIcon,
   UsersIcon,
 } from './Icons'
+import SavedNotice from './SavedNotice'
 import TelegramBack from './TelegramBack'
 import ThemeToggle from './ThemeToggle'
 import { Button } from './ui'
@@ -208,6 +209,7 @@ function StaffLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
       <div className="min-w-0 flex-1">
         <PhoneHeader />
         <main className="w-full min-w-0 p-3 pb-24 sm:p-5 sm:pb-24 lg:pb-5">
+          <SavedNotice />
           <Outlet />
         </main>
       </div>

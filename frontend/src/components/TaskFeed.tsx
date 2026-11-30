@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 
 import { api } from '../lib/api'
 import { formatDate, formatKopecks } from '../lib/company'
@@ -130,6 +130,8 @@ function Row({
   onPostpone: () => void
   onUndoPostpone: () => void
 }) {
+  const location = useLocation()
+  const from = location.pathname + location.search
   const open = task.status === 'planned'
   const overdue = isOverdue(task, today)
   // сданные отчёты и уведомления читаются как обычные строки, выполненность видна по галочке
@@ -159,6 +161,8 @@ function Row({
       )}
       <Link
         to={`/tasks/${task.id}`}
+        // после сохранения карточка вернёт сюда же
+        state={{ from }}
         className="flex min-w-0 flex-1 items-center gap-2 py-3 pr-2 pl-3 hover:bg-slate-50 dark:hover:bg-slate-800/50"
       >
         <span className="min-w-0 flex-1">
