@@ -77,3 +77,21 @@ describe('перенос выплаты', () => {
     expect(buttons()).toHaveLength(0)
   })
 })
+
+describe('комментарии на плашке задачи', () => {
+  afterEach(cleanup)
+
+  it('показывает внутренний и клиентский раздельно, пустые не рисует', () => {
+    setup([
+      task(1, { comment: 'Ждём поступления', client_note: 'Подпишите платёж' }),
+      task(2, { comment: '   ', client_note: '' }),
+    ])
+
+    const own = screen.getByTitle('Внутренний комментарий: Ждём поступления')
+    const shared = screen.getByTitle('Комментарий для клиента: Подпишите платёж')
+    expect(own.className).toContain('violet')
+    expect(shared.className).toContain('blue')
+    expect(screen.queryAllByTitle(/омментарий/)).toHaveLength(2)
+  })
+})
+

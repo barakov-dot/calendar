@@ -18,6 +18,7 @@ import {
 } from '../lib/tasks'
 import { useRefreshTasks } from '../lib/useTasks'
 import { ChevronIcon } from './Icons'
+import TaskNotes from './TaskNotes'
 import { Button, ErrorText } from './ui'
 
 const PAGE = 200
@@ -181,6 +182,7 @@ function Row({
               </span>
             )}
           </span>
+          <TaskNotes task={task} />
         </span>
         <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block">{amount}</span>
         <ChevronIcon className="size-5 shrink-0 text-slate-400" />

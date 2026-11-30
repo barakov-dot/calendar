@@ -67,6 +67,17 @@ export const KeyIcon = (props: Props) => (
     <path d="M14.5 14.5a5.5 5.5 0 1 0-5.2-3.7L3.5 16.6v3.9h3.9v-2.4h2.4v-2.4h1.9l1.1-1.1c.5.2 1.1.1 1.7.1zM16 8h.01" />
   </Icon>
 )
+export const LockIcon = (props: Props) => (
+  <Icon {...props}>
+    <rect x="5" y="10.5" width="14" height="10" rx="2.5" />
+    <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+  </Icon>
+)
+export const MessageIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M4 5.5h16v11H9.5L4 20z" />
+  </Icon>
+)
 export const ListIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />

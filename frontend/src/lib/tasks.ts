@@ -25,6 +25,8 @@ export interface Task {
   amount_kopecks: number | null
   status: TaskStatus
   client_note: string
+  /** Внутренний комментарий: клиенту не отдаётся. */
+  comment?: string
   source_ref: string
   source: 'rule' | 'custom'
   needs_amount: boolean
