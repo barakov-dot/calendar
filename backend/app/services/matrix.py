@@ -28,9 +28,11 @@ async def build(
     accessible = Company.id.in_(accessible_company_ids_query(user))
     active = Company.is_archived.is_(False)
     companies = [
-        {"id": company_id, "name": title}
-        for company_id, title in await db.execute(
-            select(Company.id, name).where(accessible, active).order_by(func.lower(name))
+        {"id": company_id, "name": title, "entity_type": entity_type}
+        for company_id, title, entity_type in await db.execute(
+            select(Company.id, name, Company.entity_type)
+            .where(accessible, active)
+            .order_by(func.lower(name))
         )
     ]
     rows = await db.execute(

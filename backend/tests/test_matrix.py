@@ -60,7 +60,10 @@ async def test_one_column_for_the_same_deadline(client, db, world):
 
     found = await matrix(client, world["admin"])
 
-    assert [row["name"] for row in found["companies"]] == ["Альфа", "Бета"]
+    assert [(row["name"], row["entity_type"]) for row in found["companies"]] == [
+        ("Альфа", "ooo"),
+        ("Бета", "ooo"),
+    ]
     assert [(column["title"], column["due_date"]) for column in found["columns"]] == [
         ("РСВ", "2026-11-25"),
         ("Налог", "2026-11-25"),

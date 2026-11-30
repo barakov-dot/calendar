@@ -28,8 +28,8 @@ const data: Matrix = {
     { key: 'd', title: 'Старое', kind: 'report', due_date: '2026-12-29' },
   ],
   companies: [
-    { id: 1, name: 'Альфа' },
-    { id: 2, name: 'Бета' },
+    { id: 1, name: 'Альфа', entity_type: 'ooo' },
+    { id: 2, name: 'Бета', entity_type: 'ip' },
   ],
   cells: [
     cell(11, 'a', { status: 'done' }),
@@ -76,6 +76,19 @@ describe('сводная таблица', () => {
     await user.type(screen.getByLabelText('Организация'), 'бет')
     expect(screen.queryByRole('rowheader', { name: 'Альфа' })).toBeNull()
     screen.getByRole('rowheader', { name: 'Бета' })
+  })
+
+  it('отбирает ООО или ИП вместе с их столбцами', async () => {
+    const user = setup()
+    await screen.findByRole('rowheader', { name: 'Альфа' })
+
+    await user.selectOptions(screen.getByLabelText('Компании'), 'ip')
+    // у ИП в этом периоде задач нет: пустые столбцы не показываются
+    screen.getByText('В этом периоде задач нет.')
+
+    await user.selectOptions(screen.getByLabelText('Компании'), 'ooo')
+    screen.getByRole('rowheader', { name: 'Альфа' })
+    expect(screen.queryByRole('rowheader', { name: 'Бета' })).toBeNull()
   })
 
   it.each([

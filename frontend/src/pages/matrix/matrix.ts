@@ -20,8 +20,16 @@ export interface MatrixCell {
 export interface Matrix {
   today: string
   columns: MatrixColumn[]
-  companies: { id: number; name: string }[]
+  companies: { id: number; name: string; entity_type: 'ooo' | 'ip' }[]
   cells: MatrixCell[]
+}
+
+export type EntityChoice = 'all' | 'ooo' | 'ip'
+
+export const ENTITY_CHOICES: Record<EntityChoice, string> = {
+  all: 'Все компании',
+  ooo: 'Только ООО',
+  ip: 'Только ИП',
 }
 
 export type Show = 'all' | 'documents' | 'payments'

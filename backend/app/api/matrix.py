@@ -25,6 +25,8 @@ class Column(BaseModel):
 class Row(BaseModel):
     id: int
     name: str
+    # ooo | ip
+    entity_type: str
 
 
 class Cell(BaseModel):
