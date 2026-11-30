@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api } from '../lib/api'
-import { formatKopecks } from '../lib/company'
+import { formatDate, formatKopecks } from '../lib/company'
 import {
+  addDays,
+  canPostpone,
   dayTitle,
   isOverdue,
   KIND_NAMES,
@@ -116,12 +118,16 @@ function Row({
   editable,
   pending,
   onMark,
+  onPostpone,
+  onUndoPostpone,
 }: {
   task: Task
   today: string
   editable: boolean
   pending: boolean
   onMark: () => void
+  onPostpone: () => void
+  onUndoPostpone: () => void
 }) {
   const open = task.status === 'planned'
   const overdue = isOverdue(task, today)
@@ -132,7 +138,10 @@ function Row({
     task.company_name,
     open ? '' : STATUS_NAMES[task.status],
     open && task.before_start ? 'до начала ведения' : '',
+    open && task.postponed_from ? `перенесено с ${formatDate(task.postponed_from)}` : '',
   ].filter(Boolean)
+  // перенос предлагается в день выплаты, накануне и после него
+  const offer = editable && canPostpone(task) && task.due_date <= addDays(today, 1)
   const amount =
     task.amount_kopecks != null
       ? formatKopecks(task.amount_kopecks)
@@ -140,7 +149,7 @@ function Row({
           <span className="text-xs text-amber-700 dark:text-amber-300">нет суммы</span>
         )
   return (
-    <li className="flex items-center">
+    <li className="flex flex-wrap items-center">
       {editable && <Mark task={task} disabled={pending} onClick={onMark} />}
       {!editable && submitted && (
         <span role="img" aria-label="Сдано" className="shrink-0 pl-3 text-lg font-bold text-green-600">
@@ -176,6 +185,31 @@ function Row({
         <span className="hidden shrink-0 text-right text-sm tabular-nums sm:block">{amount}</span>
         <ChevronIcon className="size-5 shrink-0 text-slate-400" />
       </Link>
+      {(offer || (editable && open && task.postponed_from)) && (
+        <div className="flex basis-full flex-wrap gap-2 pr-3 pb-3 pl-14">
+          {offer && (
+            <button
+              type="button"
+              disabled={pending}
+              title="Выплата переносится на следующий рабочий день"
+              onClick={onPostpone}
+              className="cursor-pointer rounded-full border border-blue-600 px-3 py-1 text-sm font-medium text-blue-700 disabled:opacity-50 dark:text-blue-300"
+            >
+              Перенести на 1 день
+            </button>
+          )}
+          {task.postponed_from && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={onUndoPostpone}
+              className="cursor-pointer rounded-full px-2 py-1 text-sm text-slate-500 underline disabled:opacity-50 dark:text-slate-400"
+            >
+              Отменить перенос
+            </button>
+          )}
+        </div>
+      )}
     </li>
   )
 }
@@ -196,6 +230,14 @@ export default function TaskFeed({
   newestFirst?: boolean
 }) {
   const marking = useMarking()
+  const refresh = useRefreshTasks()
+  const move = useMutation({
+    mutationFn: ({ id, undo }: { id: number; undo: boolean }) =>
+      undo
+        ? api(`/tasks/${id}`, { method: 'PATCH', body: { reset_due: true } })
+        : api(`/tasks/${id}/postpone`, { method: 'POST' }),
+    onSettled: refresh,
+  })
   const [limit, setLimit] = useState(PAGE)
   const overdue = tasks.filter((task) => isOverdue(task, today))
   const rest = tasks.filter((task) => !isOverdue(task, today))
@@ -224,14 +266,16 @@ export default function TaskFeed({
       task={task}
       today={today}
       editable={editable}
-      pending={marking.pending}
+      pending={marking.pending || move.isPending}
       onMark={() => mark(task)}
+      onPostpone={() => move.mutate({ id: task.id, undo: false })}
+      onUndoPostpone={() => move.mutate({ id: task.id, undo: true })}
     />
   )
 
   return (
     <div className="space-y-5">
-      <ErrorText error={marking.error} />
+      <ErrorText error={marking.error ?? move.error} />
       {tasks.length === 0 && (
         <p className="py-6 text-center text-slate-500 dark:text-slate-400">Задач нет.</p>
       )}

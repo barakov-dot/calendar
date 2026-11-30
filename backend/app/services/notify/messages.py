@@ -133,6 +133,8 @@ def client_reminder(task: Task, company: Company, current: date) -> str:
     else:
         start = f"до {short(task.due_date)} оплатить"
     text = f"{marker(task.due_date, current)} {company_name(company)}: {start} — {task.title}"
+    if task.postponed_from:
+        text += f" (перенесено с {short(task.postponed_from)})"
     if task.amount_kopecks is not None:
         text += f" — {money(task.amount_kopecks)}"
     if task.client_note:

@@ -37,6 +37,9 @@ export interface Task {
   demand_id?: number | null
   /** Срок сдачи формы Росстата. */
   rosstat_form_id?: number | null
+  /** Выплата перенесена на более поздний день: прежний срок. */
+  postponed_from?: string | null
+  rule_code?: string | null
   /** «Что сделать» и «за какой период» из налогового правила; клиенту не отдаются. */
   action_title?: string
   period_label?: string
@@ -98,6 +101,11 @@ export const statusesFor = (kind: TaskKind): TaskStatus[] => [
   kind === 'payment' ? 'paid' : 'done',
   'not_required',
 ]
+
+/** Зарплату и аванс можно перенести на следующий рабочий день. */
+export const canPostpone = (task: Pick<Task, 'status' | 'rule_code'>) =>
+  task.status === 'planned' &&
+  (task.rule_code === 'salary_advance' || task.rule_code === 'salary_payment')
 
 export type Tone = 'overdue' | 'planned' | 'closed' | 'skipped' | 'history'
 

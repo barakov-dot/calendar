@@ -16,6 +16,7 @@ const cell = (task_id: number, column: string, extra: Partial<MatrixCell>): Matr
   due_date: '2026-11-25',
   amount_kopecks: null,
   before_start: false,
+  postponed: false,
   ...extra,
 })
 

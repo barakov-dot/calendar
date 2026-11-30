@@ -1,6 +1,6 @@
 """Действия сотрудников с задачами. Права проверяются условиями из core.permissions."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,11 +25,11 @@ from app.schemas.task import (
     TaskOut,
     TaskPatch,
 )
-from app.services import audit, payments
+from app.services import audit, payments, tasks
 from app.services.calendar.workdays import load_calendar
 from app.services.companies import person_name
 from app.services.reminders import shift
-from app.services.task_state import before_start, before_start_condition
+from app.services.task_state import PAYDAY_RULES, before_start, before_start_condition
 from app.services.tasks import NDS_RULE, override_amount
 
 AMOUNT_KINDS = (TaskKind.PAYMENT, TaskKind.OTHER)
@@ -225,7 +225,12 @@ async def patch(db: AsyncSession, actor: User, task: Task, body: TaskPatch) -> N
         if rule is None and task.recurring_reminder_id:
             rule = await _reminder_shift(db, task)
         values.pop("due_date", None)
-        due = shift(task.original_due_date, rule or "none", await load_calendar(db))
+        # выплаты с выходного переносятся назад, а не вперёд (ст. 136 ТК РФ)
+        if task.rule_code in PAYDAY_RULES:
+            rule = "prev_workday"
+        calendar = await load_calendar(db)
+        due = task.postponed_from or shift(task.original_due_date, rule or "none", calendar)
+        task.postponed_from = None
         if task.due_date != due or task.due_overridden:
             changes["due_date"] = due.isoformat()
         task.due_date, task.due_overridden = due, False
@@ -240,12 +245,31 @@ async def patch(db: AsyncSession, actor: User, task: Task, body: TaskPatch) -> N
             setattr(task, name, value)
             if name == "due_date":
                 task.due_overridden = True
+                task.postponed_from = None
                 if task.source == TaskSource.CUSTOM and not task.recurring_reminder_id:
                     task.original_due_date = value
         journal = value.isoformat() if isinstance(value, date) else value
         changes[name] = None if name in NOT_JOURNALED else journal
     if changes:
         audit.record(db, actor.id, "task.update", "task", task.id, {"changes": changes})
+    await db.commit()
+
+
+async def postpone(db: AsyncSession, actor: User, task: Task) -> None:
+    """Зарплату или аванс сегодня не платят: срок — следующий рабочий день.
+
+    Считается от срока, а у прошедшего — от сегодняшнего дня. Можно переносить снова.
+    """
+    if task.rule_code not in PAYDAY_RULES:
+        raise TaskError("Переносить можно только выплату зарплаты и аванса")
+    if task.status != TaskStatus.PLANNED:
+        raise TaskError("Выплата уже отмечена: сначала верните её в план")
+    calendar = await load_calendar(db)
+    day = max(task.due_date, tasks.today()) + timedelta(days=1)
+    day = shift(day, "next_workday", calendar)
+    task.postponed_from = task.postponed_from or task.due_date
+    task.due_date, task.due_overridden = day, True
+    audit.record(db, actor.id, "task.postpone", "task", task.id, {"due_date": day.isoformat()})
     await db.commit()
 
 

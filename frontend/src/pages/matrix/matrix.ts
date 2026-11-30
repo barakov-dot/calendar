@@ -17,6 +17,7 @@ export interface MatrixCell {
   due_date: string
   amount_kopecks: number | null
   before_start: boolean
+  postponed: boolean
 }
 
 export interface Matrix {

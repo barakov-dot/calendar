@@ -338,7 +338,7 @@ function Filled({ cell, today, label }: { cell: MatrixCell; today: string; label
   const tone = toneOf(cell, today)
   const amount =
     cell.amount_kopecks != null && tone !== 'skipped' ? formatKopecks(cell.amount_kopecks) : null
-  const text = `${label} — ${tone === 'closed' ? STATUS_NAMES[cell.status].toLowerCase() : NAMES[tone]}, срок ${formatDate(cell.due_date)}${amount ? `, ${amount}` : ''}`
+  const text = `${label} — ${tone === 'closed' ? STATUS_NAMES[cell.status].toLowerCase() : NAMES[tone]}, срок ${formatDate(cell.due_date)}${cell.postponed ? ' (перенесено)' : ''}${amount ? `, ${amount}` : ''}`
   return (
     <Link
       to={`/tasks/${cell.task_id}`}
@@ -346,6 +346,9 @@ function Filled({ cell, today, label }: { cell: MatrixCell; today: string; label
       title={text}
       className={`flex flex-1 items-center justify-center gap-1 px-1 hover:brightness-95 ${CELL[tone]}`}
     >
+      {tone === 'planned' && cell.postponed && (
+        <span className="text-xs whitespace-nowrap">→ {formatDate(cell.due_date).slice(0, 5)}</span>
+      )}
       {MARK[tone] && (
         <span
           aria-hidden="true"

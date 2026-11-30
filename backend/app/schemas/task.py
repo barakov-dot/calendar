@@ -29,6 +29,8 @@ class ClientTaskOut(BaseModel):
     has_files: bool = False
     # срок раньше начала ведения календаря: не просрочка
     before_start: bool = False
+    # выплата перенесена: прежний срок
+    postponed_from: date | None = None
     # доступные клиенту действия; у сотрудников всегда false
     can_mark_paid: bool = False
     can_unmark_paid: bool = False

@@ -43,6 +43,11 @@ function ClientTask({ task, today }: { task: Task; today: string }) {
           {task.company_name}
         </span>
       </Link>
+      {task.status === 'planned' && task.postponed_from && (
+        <p className="text-sm text-amber-700 dark:text-amber-300">
+          Перенесено с {formatDate(task.postponed_from)}
+        </p>
+      )}
       {task.client_note && <p className="text-sm break-words">{task.client_note}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <span

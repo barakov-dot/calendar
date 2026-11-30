@@ -12,7 +12,7 @@ import { canEdit, ROLE_NAMES } from '../../lib/roles'
 import {
   KIND_NAMES,
   STATUS_NAMES,
-  statusesFor,
+  canPostpone, statusesFor,
   type TaskDetail,
   type TaskStatus,
   todayIso,
@@ -51,6 +51,10 @@ function Loaded({ task, editable }: { task: TaskDetail; editable: boolean }) {
   })
   const resetDue = useMutation({
     mutationFn: () => api(`/tasks/${task.id}`, { method: 'PATCH', body: { reset_due: true } }),
+    onSuccess: refresh,
+  })
+  const postpone = useMutation({
+    mutationFn: () => api(`/tasks/${task.id}/postpone`, { method: 'POST' }),
     onSuccess: refresh,
   })
   const remove = useMutation({
@@ -121,14 +125,28 @@ function Loaded({ task, editable }: { task: TaskDetail; editable: boolean }) {
                   {value === 'planned' ? 'Вернуть в план' : STATUS_NAMES[value]}
                 </Button>
               ))}
+            {canPostpone(task) && (
+              <Button
+                variant="secondary"
+                disabled={postpone.isPending}
+                onClick={() => postpone.mutate()}
+              >
+                Перенести на 1 день
+              </Button>
+            )}
             {task.due_overridden && (
               <Button variant="secondary" onClick={() => resetDue.mutate()}>
-                Вернуть исходный срок
+                {task.postponed_from ? 'Отменить перенос' : 'Вернуть исходный срок'}
               </Button>
             )}
           </div>
         )}
-        <ErrorText error={status.error ?? resetDue.error ?? remove.error} />
+        {task.postponed_from && (
+          <p className="text-sm text-amber-700 dark:text-amber-300">
+            Выплата перенесена с {formatDate(task.postponed_from)}
+          </p>
+        )}
+        <ErrorText error={status.error ?? resetDue.error ?? postpone.error ?? remove.error} />
       </Card>
 
       {task.signature_id && (

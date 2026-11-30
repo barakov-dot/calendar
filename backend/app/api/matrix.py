@@ -40,6 +40,7 @@ class Cell(BaseModel):
     amount_kopecks: int | None
     # срок раньше начала ведения календаря: не считается пропущенным
     before_start: bool
+    postponed: bool
 
 
 class Matrix(BaseModel):

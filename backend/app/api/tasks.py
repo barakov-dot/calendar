@@ -123,6 +123,17 @@ async def update_task(task_id: int, body: TaskPatch, user: Staff, db: Database) 
     return await task_actions.read(db, user, True, task_id)
 
 
+@router.post("/tasks/{task_id}/postpone")
+async def postpone_task(task_id: int, user: Staff, db: Database) -> TaskDetail:
+    """Перенос выплаты зарплаты или аванса на следующий рабочий день."""
+    task = await _editable(db, user, task_id)
+    try:
+        await task_actions.postpone(db, user, task)
+    except task_actions.TaskError as error:
+        raise _rejected(error) from None
+    return await task_actions.read(db, user, True, task_id)
+
+
 @router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_task(task_id: int, user: Staff, db: Database) -> Response:
     task = await _editable(db, user, task_id)

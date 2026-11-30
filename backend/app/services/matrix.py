@@ -73,6 +73,7 @@ async def build(
                 "due_date": task.due_date,
                 "amount_kopecks": task.amount_kopecks,
                 "before_start": before_start(task, company),
+                "postponed": task.postponed_from is not None,
             }
         )
     ordered = sorted(

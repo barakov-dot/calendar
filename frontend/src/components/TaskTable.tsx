@@ -124,6 +124,9 @@ export default function TaskTable({
                 <span className="block text-xs text-slate-500 dark:text-slate-400">
                   <span className="@xl:hidden">{formatDate(task.due_date)} · </span>
                   {showCompany && `${task.company_name} · `}
+                  {task.status === 'planned' &&
+                    task.postponed_from &&
+                    `перенесено с ${formatDate(task.postponed_from)} · `}
                   {task.demand_id
                     ? 'Требование'
                     : task.rosstat_form_id

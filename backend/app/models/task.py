@@ -110,6 +110,8 @@ class Task(Base):
     original_due_date: Mapped[date]
     # срок изменён вручную: генерация его не трогает
     due_overridden: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # выплату перенесли на рабочий день позже: каким был срок до первого переноса
+    postponed_from: Mapped[date | None]
     amount_kopecks: Mapped[int | None] = mapped_column(BigInteger)
     amount_overridden: Mapped[bool] = mapped_column(default=False, server_default="false")
     needs_amount: Mapped[bool] = mapped_column(default=False, server_default="false")
