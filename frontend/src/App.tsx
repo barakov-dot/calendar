@@ -10,6 +10,8 @@ import ClientPayments from './pages/client/ClientPayments'
 import ClientTaskPage from './pages/client/ClientTaskPage'
 import Preferences from './pages/Preferences'
 import Declarations from './pages/declarations/Declarations'
+import Home from './pages/Home'
+import MatrixPage from './pages/matrix/MatrixPage'
 import DemandPage from './pages/demands/DemandPage'
 import DemandsPage from './pages/demands/DemandsPage'
 import CompaniesList from './pages/companies/CompaniesList'
@@ -61,10 +63,8 @@ export default function App() {
         {DevLogin && <Route path="/dev-login" element={<DevLogin />} />}
         {user ? (
           <Route element={<Layout user={user} onLogout={logout} />}>
-            <Route
-              index
-              element={user.role === 'client' ? <ClientPayments /> : <Tasks user={user} />}
-            />
+            <Route index element={<Home user={user} />} />
+            <Route path="table" element={<MatrixPage />} />
             {user.role !== 'assistant' && (
               <Route path="preferences" element={<Preferences user={user} onLogout={logout} />} />
             )}
@@ -72,6 +72,7 @@ export default function App() {
             <Route path="demands/:id" element={<DemandPage user={user} />} />
             {user.role === 'client' && (
               <>
+                <Route path="payments" element={<ClientPayments />} />
                 <Route path="calendar" element={<ClientCalendar />} />
                 <Route path="history" element={<ClientHistory />} />
                 <Route path="tasks/:id" element={<ClientTaskPage />} />
@@ -79,6 +80,7 @@ export default function App() {
             )}
             {user.role !== 'client' && (
               <>
+                <Route path="tasks" element={<Tasks user={user} />} />
                 <Route path="calendar" element={<CalendarPage user={user} />} />
                 <Route path="more" element={<More user={user} onLogout={logout} />} />
                 <Route path="reminders" element={<Reminders user={user} />} />

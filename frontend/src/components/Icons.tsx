@@ -72,6 +72,12 @@ export const ListIcon = (props: Props) => (
     <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />
   </Icon>
 )
+export const GridIcon = (props: Props) => (
+  <Icon {...props}>
+    <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
+    <path d="M3.5 9.5h17M3.5 15h17M9.5 4v16" />
+  </Icon>
+)
 export const PencilIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4" />

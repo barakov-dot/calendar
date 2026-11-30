@@ -7,6 +7,7 @@ import {
   BuildingIcon,
   ChevronIcon,
   GearIcon,
+  GridIcon,
   KeyIcon,
   ReportIcon,
   SendIcon,
@@ -21,6 +22,7 @@ type Item = [string, string, string, ComponentType<{ className?: string }>]
 
 function items(user: User): Item[] {
   const list: Item[] = [
+    ['/table', 'Сводная таблица', 'Кто что сдал и оплатил', GridIcon],
     ['/companies', 'Организации', 'Карточки, клиенты, налоги и подписи', BuildingIcon],
   ]
   if (canEdit(user.role)) {
@@ -55,7 +57,7 @@ export default function More({ user, onLogout }: { user: User; onLogout: () => v
       <h1 className="text-2xl font-bold">Настройки</h1>
       <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
         {items(user).map(([to, title, hint, Symbol]) => (
-          <li key={to} className={to === '/companies' ? 'lg:hidden' : ''}>
+          <li key={to} className={to === '/companies' || to === '/table' ? 'lg:hidden' : ''}>
             <Link
               to={to}
               className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50"

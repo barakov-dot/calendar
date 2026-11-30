@@ -1,0 +1,89 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { Matrix, MatrixCell } from './matrix'
+import { periodDates } from './matrix'
+import MatrixPage from './MatrixPage'
+
+const cell = (task_id: number, column: string, extra: Partial<MatrixCell>): MatrixCell => ({
+  company_id: 1,
+  column,
+  task_id,
+  status: 'planned',
+  due_date: '2026-11-25',
+  amount_kopecks: null,
+  before_start: false,
+  ...extra,
+})
+
+const data: Matrix = {
+  today: '2026-11-30',
+  columns: [
+    { key: 'a', title: 'РСВ', kind: 'report', due_date: '2026-11-25' },
+    { key: 'b', title: 'Уведомление', kind: 'notice', due_date: '2026-11-25' },
+    { key: 'c', title: 'НДС', kind: 'payment', due_date: '2026-12-28' },
+    { key: 'd', title: 'Старое', kind: 'report', due_date: '2026-12-29' },
+  ],
+  companies: [
+    { id: 1, name: 'Альфа' },
+    { id: 2, name: 'Бета' },
+  ],
+  cells: [
+    cell(11, 'a', { status: 'done' }),
+    cell(12, 'b', {}),
+    cell(13, 'c', { due_date: '2026-12-28', amount_kopecks: 100_00 }),
+    cell(14, 'd', { status: 'not_required', due_date: '2026-12-29' }),
+  ],
+}
+
+function setup() {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data))))
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <MatrixPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return userEvent.setup()
+}
+
+describe('сводная таблица', () => {
+  afterEach(cleanup)
+
+  it('показывает состояние каждой клетки и ведёт в задачу', async () => {
+    setup()
+
+    const done = await screen.findByRole('link', { name: /Альфа: РСВ — сдано/ })
+    expect(done.getAttribute('href')).toBe('/tasks/11')
+    screen.getByRole('link', { name: /Альфа: Уведомление — не сдано/ })
+    screen.getByRole('link', { name: /Альфа: НДС — запланировано, срок 28.12.2026, 100,00/ })
+    expect(screen.getByRole('link', { name: /Старое — не требуется/ }).textContent).toBe('✕')
+    screen.getByRole('rowheader', { name: 'Бета' })
+  })
+
+  it('отбирает платежи и ищет организацию', async () => {
+    const user = setup()
+    await screen.findByRole('columnheader', { name: /РСВ/ })
+
+    await user.selectOptions(screen.getByLabelText('Показывать'), 'payments')
+    expect(screen.queryByRole('columnheader', { name: /РСВ/ })).toBeNull()
+    screen.getByRole('columnheader', { name: /НДС/ })
+
+    await user.type(screen.getByLabelText('Организация'), 'бет')
+    expect(screen.queryByRole('rowheader', { name: 'Альфа' })).toBeNull()
+    screen.getByRole('rowheader', { name: 'Бета' })
+  })
+
+  it.each([
+    ['near', '2026-10-16', '2027-02-13'],
+    ['this', '2026-01-01', '2026-12-31'],
+    ['previous', '2025-01-01', '2025-12-31'],
+    ['next', '2027-01-01', '2027-12-31'],
+  ] as const)('период %s', (period, from, to) => {
+    expect(periodDates(period, '2026-11-30')).toEqual({ from, to })
+  })
+})

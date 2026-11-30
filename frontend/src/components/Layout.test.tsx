@@ -48,6 +48,8 @@ describe('меню', () => {
     // в меню широкого экрана организации остаются
     const side = within(screen.getByRole('navigation', { name: 'Разделы' }))
     side.getByRole('link', { name: /Организации/ })
+    // на широком экране первой идёт таблица, задачи — следом
+    expect(titles(side.getAllByRole('link')).slice(0, 2)).toEqual(['Сводная таблица', 'Задачи'])
   })
 
   it('у помощника нет личных дел', () => {
@@ -61,6 +63,7 @@ describe('меню', () => {
 
     await menu().findByLabelText('открытых требований: 1')
     expect(titles(menu().getAllByRole('link'))).toEqual([
+      'Таблица',
       'Платежи',
       'Календарь',
       'История',

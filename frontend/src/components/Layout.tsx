@@ -15,6 +15,7 @@ import {
   CheckSquareIcon,
   DemandIcon,
   GearIcon,
+  GridIcon,
   HistoryIcon,
   KeyIcon,
   ListIcon,
@@ -55,7 +56,10 @@ function Badge({ count, label = 'требуют внимания' }: { count?: n
 }
 
 const isInside = (entry: Entry, path: string) =>
-  entry.also?.some((prefix) => path.startsWith(prefix)) ?? false
+  entry.also?.some((prefix) =>
+    // «/tasks» — это список задач, а не карточка задачи
+    prefix === '/tasks' ? path === prefix : path.startsWith(prefix),
+  ) ?? false
 
 /** Меню телефона: кнопки внизу экрана. */
 function BottomNav({ entries }: { entries: Entry[] }) {
@@ -125,8 +129,10 @@ function StaffLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
   const attention = companies.data?.filter(needsAttention).length
   const demands = useDemandsEntry()
 
+  // главная на широком экране — таблица, на телефоне — задачи
+  const table: Entry = { to: '/', title: 'Сводная таблица', Symbol: GridIcon, also: ['/table'] }
+  const taskList: Entry = { to: '/tasks', title: 'Задачи', Symbol: ListIcon }
   const shared: Entry[] = [
-    { to: '/', title: 'Задачи', Symbol: ListIcon },
     { to: '/calendar', title: 'Календарь', Symbol: CalendarIcon },
     // помощник ничего не создаёт, личных дел у него нет
     ...(canEdit(user.role) ? [{ to: '/my', title: 'Мои дела', Symbol: CheckSquareIcon }] : []),
@@ -156,8 +162,9 @@ function StaffLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
   const more: Entry = { to: '/more', title: 'Настройки', Symbol: GearIcon, also: INSIDE_MORE }
   // на телефоне «Организации» открываются из «Настроек», и число переносится туда
   const phone: Entry[] = [
+    { ...taskList, to: '/', also: ['/tasks'] },
     ...shared,
-    { ...more, badge: attention, also: [...INSIDE_MORE, ...IN_SIDEBAR, '/companies'] },
+    { ...more, badge: attention, also: [...INSIDE_MORE, ...IN_SIDEBAR, '/companies', '/table'] },
   ]
 
   const inside = (entry: Entry) => isInside(entry, path)
@@ -167,11 +174,11 @@ function StaffLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
       <aside className="hidden border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col dark:border-slate-800 dark:bg-slate-900">
         <div className="px-4 pt-5 pb-2 text-sm font-semibold">Платёжный календарь</div>
         <nav aria-label="Разделы" className="flex flex-col gap-1 p-2">
-          {[...shared, organisations, ...wide, more].map((entry) => (
+          {[table, taskList, ...shared, organisations, ...wide, more].map((entry) => (
             <NavLink
               key={entry.to}
               to={entry.to}
-              end={entry.to === '/'}
+              end={entry.to === '/' || entry.to === '/tasks'}
               className={({ isActive }) =>
                 `${navClass({ isActive: isActive || inside(entry) })} !flex items-center gap-2`
               }
@@ -209,7 +216,8 @@ function StaffLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
 }
 
 const CLIENT_LINKS: Entry[] = [
-  { to: '/', title: 'Платежи', Symbol: ListIcon },
+  { to: '/', title: 'Таблица', Symbol: GridIcon, also: ['/table'] },
+  { to: '/payments', title: 'Платежи', Symbol: ListIcon },
   { to: '/calendar', title: 'Календарь', Symbol: CalendarIcon },
   { to: '/history', title: 'История', Symbol: HistoryIcon },
 ]

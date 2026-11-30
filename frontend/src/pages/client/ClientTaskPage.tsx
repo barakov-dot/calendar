@@ -19,7 +19,7 @@ export default function ClientTaskPage() {
 
   return (
     <div className="space-y-4">
-      <Link to="/" className="text-sm text-blue-600 underline">
+      <Link to="/payments" className="text-sm text-blue-600 underline">
         ← Платежи
       </Link>
       <ErrorText error={task.error} />
