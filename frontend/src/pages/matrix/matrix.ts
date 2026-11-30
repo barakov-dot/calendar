@@ -56,7 +56,8 @@ export const PERIOD_NAMES: Record<Period, string> = {
 }
 
 export function periodDates(period: Period, today: string): { from: string; to: string } {
-  if (period === 'near') return { from: addDays(today, -45), to: addDays(today, 75) }
+  // вперёд на пять месяцев: с конца года видны годовые отчёты марта и апреля
+  if (period === 'near') return { from: addDays(today, -45), to: addDays(today, 150) }
   const year = Number(today.slice(0, 4)) + { this: 0, previous: -1, next: 1 }[period]
   return { from: `${year}-01-01`, to: `${year}-12-31` }
 }
