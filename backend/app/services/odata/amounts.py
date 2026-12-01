@@ -9,12 +9,14 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Company, Task, User
+from app.models.company import Regime
 from app.services import audit
 from app.services.notify.messages import money
 from app.services.odata.payroll import ADVANCE, OTHER, SALARY, Payroll, next_month
 from app.services.task_state import amount_kept
 
 NO_DATA = "в 1С нет суммы"
+AUSN = (Regime.AUSN_INCOME, Regime.AUSN_INCOME_EXPENSE)
 # НДФЛ, удержанный по 22-е число, и после него платят отдельно (п. 6 ст. 226 НК РФ)
 NDFL_BORDER = 22
 
@@ -29,6 +31,11 @@ class Target:
     kopecks: int
     source: str
     note: str = ""
+    # другое правило того же платежа: берётся, если по основному задачи нет
+    other_code: str = ""
+
+    def keys(self) -> list[tuple[str, str]]:
+        return [(code, self.period_key) for code in (self.rule_code, self.other_code) if code]
 
 
 @dataclass(frozen=True)
@@ -76,7 +83,7 @@ def _ndfl_target(found: Payroll, month: date, tail: bool, today: date) -> Target
     )
 
 
-def _targets(found: Payroll, today: date) -> Iterator[Target]:
+def _targets(found: Payroll, today: date, ausn: bool = False) -> Iterator[Target]:
     month = found.month
     own = [p for p in found.payouts if p.month == month]
     name = f"{month.month:02d}.{month.year}"
@@ -97,21 +104,34 @@ def _targets(found: Payroll, today: date) -> Iterator[Target]:
     for period, tail in sorted(periods):
         if month <= period <= next_month(month, 3):
             yield _ndfl_target(found, period, tail, today)
-    for code, label, kopecks, account in (
-        ("insurance_payment", "Страховые взносы", found.insurance_kopecks, "69.09"),
-        ("injury_contrib", "Взносы на травматизм", found.injury_kopecks, "69.11"),
-    ):
-        yield Target(code, _key(month), f"{label} за {name}", kopecks, f"кредит счёта {account}")
+    yield Target(
+        "insurance_payment",
+        _key(month),
+        f"Страховые взносы за {name}",
+        found.insurance_kopecks,
+        "кредит счёта 69.09",
+    )
+    # на АУСН травматизм — отдельный платёж; режим мог смениться, поэтому ищутся оба
+    codes = ("ausn_injury", "injury_contrib") if ausn else ("injury_contrib", "ausn_injury")
+    yield Target(
+        codes[0],
+        _key(month),
+        f"Взносы на травматизм за {name}",
+        found.injury_kopecks,
+        "кредит счёта 69.11",
+        other_code=codes[1],
+    )
 
 
 async def plan(
     db: AsyncSession, company: Company, found: Payroll, today: date, lock: bool = False
 ) -> Plan:
-    targets = list(_targets(found, today))
+    ausn = company.main_regime in AUSN
+    targets = list(_targets(found, today, ausn))
     query = select(Task).where(
         Task.company_id == company.id,
         tuple_(Task.rule_code, Task.period_key).in_(
-            [(target.rule_code, target.period_key) for target in targets]
+            [key for target in targets for key in target.keys()]
         ),
     )
     tasks = {
@@ -119,11 +139,16 @@ async def plan(
         for task in await db.scalars(query.with_for_update() if lock else query)
     }
     rows, warnings = [], list(found.warnings)
+    # на АУСН задачи по НДФЛ могут быть отключены в карточке: это не ошибка настроек
+    ndfl_off = ausn and not company.ausn_ndfl_tasks
+    ndfl_skipped = False
     for target in targets:
-        task = tasks.get((target.rule_code, target.period_key))
+        task = next((tasks[key] for key in target.keys() if key in tasks), None)
         amount = target.kopecks if target.kopecks > 0 else None
         if task is None:
-            if amount:
+            if amount and ndfl_off and target.rule_code.startswith("ndfl"):
+                ndfl_skipped = True
+            elif amount:
                 warnings.append(
                     f"{target.label}: {money(amount)} записать некуда, такого платежа нет. "
                     "Проверьте настройки организации."
@@ -131,6 +156,10 @@ async def plan(
             continue
         kept = amount_kept(task) if amount else NO_DATA
         rows.append(Row(task, amount, kept, target.source, target.note))
+    if ndfl_skipped:
+        warnings.append(
+            "НДФЛ не записывается: в карточке организации отключены задачи по НДФЛ на АУСН."
+        )
     for payout in found.payouts:
         if payout.month == found.month and payout.kind == OTHER and payout.kopecks:
             warnings.append(

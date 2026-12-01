@@ -329,3 +329,34 @@ async def test_state_tells_whether_loading_is_possible(client, db, world):
     assert (configured.json(), absent.json()) == ({"configured": True}, {"configured": False})
     assert refused.status_code == 422 and "не настроено" in refused.json()["detail"]
     assert (await preview(client, world, month="2026-13")).status_code == 422
+
+
+@pytest.mark.parametrize("regime", ["ausn_income", "usn6"])
+async def test_injury_goes_to_the_ausn_payment(client, db, world, regime):
+    # usn6: на АУСН перешли после этого месяца, его платёж остался прежнего вида
+    company = world["company"]
+    company.main_regime = regime
+    old = world["made"].pop(("injury_contrib", "2026-08"))
+    old.rule_code = "ausn_injury" if regime == "ausn_income" else "injury_contrib"
+    world["made"]["injury", "2026-08"] = old
+    await db.commit()
+
+    shown = (await preview(client, world)).json()
+    await apply(client, world, shown)
+
+    assert (await stored(db))[old.rule_code, "2026-08"] == 12030
+    assert not any("травматизм" in text for text in shown["warnings"])
+
+
+async def test_ausn_without_ndfl_tasks_is_not_a_settings_error(client, db, world):
+    world["company"].main_regime = "ausn_income"
+    world["company"].ausn_ndfl_tasks = False
+    for key in [key for key in world["made"] if key[0].startswith("ndfl")]:
+        await db.delete(world["made"].pop(key))
+    await db.commit()
+
+    body = (await preview(client, world)).json()
+
+    warnings = [text for text in body["warnings"] if "НДФЛ" in text and "записать" in text]
+    assert warnings == []
+    assert sum("отключены задачи по НДФЛ" in text for text in body["warnings"]) == 1
