@@ -8,7 +8,7 @@
 import json
 import ssl
 from collections import Counter
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
 
@@ -16,10 +16,17 @@ ROOT = "/odata/standard.odata"
 TIMEOUT_SECONDS = 30
 # список объектов крупной конфигурации — сотни килобайт; больше читать незачем
 MAX_BYTES = 20 * 1024 * 1024
+# знаки языка запросов OData, которые не кодируются
+_SAFE = "$',():_-"
 
 
 class OdataError(Exception):
     """Текст показывается пользователю и не содержит пароля."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        # код ответа сервера, если ответ был
+        self.status = status
 
 
 def normalize_url(text: str) -> str:
@@ -95,8 +102,17 @@ async def get_json(
     username: str,
     password: str,
     transport: httpx.AsyncBaseTransport | None = None,
+    params: dict[str, str] | None = None,
 ) -> dict:
-    """Один запрос к базе. Ошибки — OdataError с понятным текстом."""
+    """Один запрос к базе. Ошибки — OdataError с понятным текстом.
+
+    params — параметры запроса OData: $filter, $select.
+    """
+    # «$» оставляем как есть: так параметры описаны в документации 1С
+    query = "&".join(
+        f"{name}={quote(value, safe=_SAFE)}"
+        for name, value in {"$format": "json", **(params or {})}.items()
+    )
     try:
         async with (
             httpx.AsyncClient(
@@ -107,8 +123,7 @@ async def get_json(
             ) as client,
             client.stream(
                 "GET",
-                # «$» оставляем как есть: так параметр описан в документации 1С
-                f"{url}?$format=json",
+                f"{url}?{query}",
                 auth=(username, password),
                 headers={"Accept": "application/json"},
             ) as response,
@@ -133,7 +148,7 @@ async def get_json(
             "из сети, где работает календарь"
         ) from None
     if status != 200:
-        raise OdataError(_explain(status, bytes(body)))
+        raise OdataError(_explain(status, bytes(body)), status)
     try:
         data = json.loads(bytes(body).decode("utf-8-sig"))
     except ValueError:

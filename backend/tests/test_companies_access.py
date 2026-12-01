@@ -94,6 +94,13 @@ COMPANY_ENDPOINTS = [
     ("PUT", "/api/companies/{company_id}/odata", {"url": "http://1c", "username": "u"}),
     ("DELETE", "/api/companies/{company_id}/odata", None),
     ("POST", "/api/companies/{company_id}/odata/check", None),
+    ("GET", "/api/companies/{company_id}/payroll", None),
+    ("POST", "/api/companies/{company_id}/payroll/preview", {"month": "2026-08"}),
+    (
+        "POST",
+        "/api/companies/{company_id}/payroll/apply",
+        {"month": "2026-08", "amounts": [{"task_id": 1, "kopecks": 1}]},
+    ),
 ]
 
 

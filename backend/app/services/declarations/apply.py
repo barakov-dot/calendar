@@ -6,12 +6,13 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import accessible_company_ids_query
-from app.models import Company, Task, TaskStatus, User
+from app.models import Company, Task, User
 from app.models.company import ProfitAdvances
 from app.services import audit, tasks
 from app.services.calendar.workdays import load_calendar
 from app.services.declarations.parser import Declaration, DeclarationError
 from app.services.notify.messages import money
+from app.services.task_state import amount_kept
 
 # названия признаков карточки, как они подписаны на экране
 FLAG_NAMES = {
@@ -40,18 +41,6 @@ class Plan:
     switches_to_monthly: bool = False
     # что будет отмечено в карточке компании при записи
     enables: list[str] = field(default_factory=list)
-
-
-def _kept(task: Task) -> str:
-    """Введённые суммы оплаченных и исправленные вручную платежи не меняются."""
-    # в оплаченный платёж без суммы её можно дописать: затирать там нечего
-    if task.status == TaskStatus.PAID:
-        return "" if task.amount_kopecks is None else "уже оплачен"
-    if task.status != TaskStatus.PLANNED:
-        return "не в плане"
-    if task.amount_overridden:
-        return "сумма введена вручную"
-    return ""
 
 
 def _needed_changes(company: Company, declaration: Declaration) -> dict:
@@ -158,7 +147,7 @@ async def plan(db: AsyncSession, user: User, declaration: Declaration, lock: boo
         task = found.get(key)
         if task is not None:
             created = before is not None and task.id not in before
-            parts.append(Part(task, item.amount_kopecks, _kept(task), created))
+            parts.append(Part(task, item.amount_kopecks, amount_kept(task), created))
         elif item.amount_kopecks:
             warnings.append(
                 f"Нет платежа «{item.label}»: {money(item.amount_kopecks)} записать некуда. "

@@ -22,6 +22,21 @@ def is_untouched(task: Task, filled_amount: int | None = None) -> bool:
     )
 
 
+def amount_kept(task: Task) -> str:
+    """Почему автоматическая загрузка не меняет сумму платежа; пусто — можно записать.
+
+    Суммы оплаченных и исправленные вручную платежи не меняются.
+    """
+    # в оплаченный платёж без суммы её можно дописать: затирать там нечего
+    if task.status == TaskStatus.PAID:
+        return "" if task.amount_kopecks is None else "уже оплачен"
+    if task.status != TaskStatus.PLANNED:
+        return "не в плане"
+    if task.amount_overridden:
+        return "сумма введена вручную"
+    return ""
+
+
 def before_start(task: Task, company: Company | None) -> bool:
     """Срок по правилам или перечню Росстата раньше начала ведения календаря организации.
 
