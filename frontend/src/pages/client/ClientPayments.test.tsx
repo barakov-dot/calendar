@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -63,6 +63,21 @@ describe('платежи клиента', () => {
     await actions.click(screen.getByRole('button', { name: 'Оплатил' }))
 
     await vi.waitFor(() => expect(posts).toEqual(['/api/tasks/1/mark-paid']))
+  })
+
+  it('пишет, через сколько дней срок, а у оплаченного — нет', async () => {
+    cleanup()
+    setup([
+      task(1, {}),
+      task(2, { due_date: todayIso() }),
+      task(3, { due_date: addDays(todayIso(), -2) }),
+      task(4, { status: 'paid', due_date: addDays(todayIso(), 5) }),
+    ])
+
+    await screen.findByText('через 3 дня')
+    screen.getByText('сегодня')
+    screen.getByText('2 дня назад')
+    expect(screen.queryByText('через 5 дней')).toBeNull()
   })
 
   it('называет статусы по-клиентски', () => {

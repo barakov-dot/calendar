@@ -4,11 +4,24 @@ import { Link } from 'react-router'
 import { Button, ErrorText } from '../../components/ui'
 import { api } from '../../lib/api'
 import { formatDate, formatKopecks } from '../../lib/company'
-import { clientStatus, type Task, toneOf } from '../../lib/tasks'
+import {
+  clientStatus,
+  daysBetween,
+  relativeDay,
+  type Task,
+  toneOf,
+} from '../../lib/tasks'
 import { TONE_STYLES } from '../../lib/toneStyles'
 import { useRefreshTasks } from '../../lib/useTasks'
 
 const DOCUMENT_STYLE = 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200'
+
+/** Красным — прошедший срок, жёлтым — сегодня и завтра. */
+function leftColor(due: string, today: string): string {
+  const days = daysBetween(today, due)
+  if (days < 0) return 'text-red-700 dark:text-red-400'
+  return days <= 1 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'
+}
 
 /** Задачи глазами клиента: что, сколько, до какого числа и оплачено ли. */
 export default function ClientTasks({ tasks, today }: { tasks: Task[]; today: string }) {
@@ -38,6 +51,12 @@ function ClientTask({ task, today }: { task: Task; today: string }) {
           до {formatDate(task.due_date)}
           {task.amount_kopecks != null && ` — ${formatKopecks(task.amount_kopecks)}`}
         </span>
+        {/* сколько осталось — только у того, что ещё предстоит или пропущено */}
+        {(tone === 'planned' || tone === 'overdue') && (
+          <span className={`block text-sm font-medium ${leftColor(task.due_date, today)}`}>
+            {relativeDay(task.due_date, today)}
+          </span>
+        )}
         <span className="block text-sm break-words">{task.title}</span>
         <span className="block text-sm text-slate-500 dark:text-slate-400">
           {task.company_name}
