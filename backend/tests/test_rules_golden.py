@@ -370,10 +370,25 @@ def test_no_paydays_without_days_or_employees():
     assert company(advance_day=25, salary_day=10).salary_day is None
 
 
-@pytest.mark.parametrize(("advance", "salary"), [(25, None), (None, 10), (5, 10), (20, 25)])
+@pytest.mark.parametrize(("advance", "salary"), [(25, None), (5, 10), (20, 25)])
 def test_invalid_paydays(advance, salary):
     with pytest.raises(ValueError):
         company(has_employees=True, advance_day=advance, salary_day=salary)
+
+
+@pytest.mark.parametrize(
+    ("salary", "period", "expected"),
+    [
+        # 10-го платят за прошлый месяц, 25-го — за текущий
+        (10, "2026-03", d(10, 4)),
+        (25, "2026-03", d(25, 3)),
+    ],
+)
+def test_salary_without_advance(salary, period, expected):
+    target = company(has_employees=True, salary_day=salary)
+
+    assert dues(schedule(target), "salary_payment", period) == [expected]
+    assert "salary_advance" not in codes(target)
 
 
 def test_every_rule_names_an_action_for_the_task_screen():

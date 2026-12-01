@@ -116,9 +116,10 @@ class CompanyData(Input):
             self.no_salary = False
         if not self.has_employees or self.no_salary:
             self.advance_day = self.salary_day = None
-        elif (self.advance_day is None) != (self.salary_day is None):
-            raise ValueError("укажите оба дня выплаты: и аванса, и зарплаты")
-        elif self.salary_day is not None and (self.advance_day <= 15) == (self.salary_day <= 15):
+        elif self.advance_day is not None and self.salary_day is None:
+            raise ValueError("укажите день зарплаты: аванс без неё не задаётся")
+        # день аванса можно не указывать: тогда напоминаний об авансе нет
+        elif self.advance_day is not None and (self.advance_day <= 15) == (self.salary_day <= 15):
             # ст. 136 ТК РФ: не реже чем каждые полмесяца
             raise ValueError("одна выплата должна приходиться на 1–15 число, другая — на 16–31")
         self.region_code = self.region_code or self.inn[:2]

@@ -189,6 +189,7 @@ export function TaxFields({ form, onChange }: Props) {
             min={1}
             max={31}
             value={form.advance_day ?? ''}
+            hint="Пусто — без аванса, только зарплата"
             onChange={(event) => change({ advance_day: day(event.target.value) })}
           />
           <Field

@@ -68,7 +68,8 @@ def describe(company, patents) -> str:
     if company.profit_advances_mode:
         parts.append(PROFIT[company.profit_advances_mode])
     if company.salary_day:
-        parts.append(f"аванс {company.advance_day}-го, зарплата {company.salary_day}-го")
+        advance = f"аванс {company.advance_day}-го, " if company.advance_day else ""
+        parts.append(f"{advance}зарплата {company.salary_day}-го")
     for patent in patents:
         parts.append(
             f"патент {patent.date_start:%d.%m.%Y}–{patent.date_end:%d.%m.%Y}, "

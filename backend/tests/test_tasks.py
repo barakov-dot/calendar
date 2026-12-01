@@ -486,3 +486,15 @@ async def test_past_zero_months_stay_zero_after_activity_returns(db, calendar, a
 
     await db.refresh(task)
     assert (task.status, task.amount_kopecks) == ("not_required", 0)
+
+
+async def test_removed_advance_day_leaves_only_salary(db, calendar, accountant):
+    company = await make_company(db, accountant, has_employees=True, advance_day=25, salary_day=10)
+    await generate(db, company)
+
+    company.advance_day = None
+    await db.commit()
+    await generate(db, company)
+
+    codes = {code for code, *_ in await all_tasks(db)}
+    assert "salary_payment" in codes and "salary_advance" not in codes
