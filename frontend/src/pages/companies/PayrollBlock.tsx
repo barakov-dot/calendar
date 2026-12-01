@@ -31,17 +31,59 @@ const changesOf = (plan: PayrollPlan) =>
     (row) => !row.kept && row.new_kopecks !== null && row.new_kopecks !== row.current_kopecks,
   )
 
-/** Суммы по зарплате за месяц из 1С: сначала просмотр, потом запись в платежи. */
+/** Суммы по зарплате за месяц из 1С. */
 export default function PayrollBlock({ companyId }: { companyId: number }) {
-  const url = `/companies/${companyId}/payroll`
+  return (
+    <LoadBlock
+      companyId={companyId}
+      kind="payroll"
+      title="Суммы по зарплате из 1С"
+      about="Аванс, зарплата и НДФЛ берутся из проведённых ведомостей на выплату, страховые взносы и травматизм — из оборотов счетов 69.09 и 69.11. Сначала вы увидите суммы, клиент увидит их после записи."
+      button="Загрузить из 1С"
+      empty="Платежей по зарплате за этот месяц нет. Проверьте в карточке организации сотрудников и дни выплаты."
+      // в начале месяца обычно загружают прошлый
+      monthsBack={new Date().getDate() <= 15 ? 1 : 0}
+    />
+  )
+}
+
+/** Налог при АУСН за месяц из 1С. */
+export function AusnBlock({ companyId }: { companyId: number }) {
+  return (
+    <LoadBlock
+      companyId={companyId}
+      kind="ausn"
+      title="Налог АУСН из 1С"
+      about="Сумму считает налоговая, берётся она из регистра «Налоговые начисления АУСН». Сначала вы увидите сумму, клиент увидит её после записи."
+      button="Загрузить налог АУСН"
+      empty="Платежа по налогу АУСН за этот месяц в календаре нет."
+      // налог известен только за прошедший месяц
+      monthsBack={1}
+    />
+  )
+}
+
+interface Props {
+  companyId: number
+  kind: 'payroll' | 'ausn'
+  title: string
+  about: string
+  button: string
+  empty: string
+  monthsBack: number
+}
+
+/** Загрузка сумм за месяц из 1С: сначала просмотр, потом запись в платежи. */
+function LoadBlock({ companyId, kind, title, about, button, empty, monthsBack }: Props) {
+  const url = `/companies/${companyId}/${kind}`
   const state = useQuery({
     queryKey: ['payroll', companyId],
-    queryFn: () => api<{ configured: boolean }>(url),
+    // настроено ли подключение — общее для всех загрузок
+    queryFn: () => api<{ configured: boolean }>(`/companies/${companyId}/payroll`),
     refetchOnMount: 'always',
   })
   const options = months(new Date())
-  // в начале месяца обычно загружают прошлый
-  const [month, setMonth] = useState(() => options[new Date().getDate() <= 15 ? 1 : 0].value)
+  const [month, setMonth] = useState(() => options[monthsBack].value)
   const refresh = useRefreshTasks()
   const load = useMutation({
     mutationFn: (chosen: string) =>
@@ -72,18 +114,14 @@ export default function PayrollBlock({ companyId }: { companyId: number }) {
   const changes = plan ? changesOf(plan).length : 0
 
   return (
-    <Card title="Суммы по зарплате из 1С">
+    <Card title={title}>
       {!state.data.configured ? (
         <p className="text-sm">
           Подключение к 1С не настроено. Его задаёт администратор или главный бухгалтер.
         </p>
       ) : (
         <>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Аванс, зарплата и НДФЛ берутся из проведённых ведомостей на выплату, страховые взносы и
-            травматизм — из оборотов счетов 69.09 и 69.11. Сначала вы увидите суммы, клиент увидит
-            их после записи.
-          </p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{about}</p>
           <div className="flex flex-wrap items-end gap-2">
             <Select
               label="Месяц начисления"
@@ -102,7 +140,7 @@ export default function PayrollBlock({ companyId }: { companyId: number }) {
               ))}
             </Select>
             <Button disabled={load.isPending || write.isPending} onClick={() => load.mutate(month)}>
-              {load.isPending ? 'Читаем 1С…' : 'Загрузить из 1С'}
+              {load.isPending ? 'Читаем 1С…' : button}
             </Button>
           </div>
           <ErrorText error={load.error ?? write.error} />
@@ -117,12 +155,7 @@ export default function PayrollBlock({ companyId }: { companyId: number }) {
               {warning}
             </Alert>
           ))}
-          {plan && plan.rows.length === 0 && (
-            <Alert kind="warning">
-              Платежей по зарплате за этот месяц нет. Проверьте в карточке организации сотрудников и
-              дни выплаты.
-            </Alert>
-          )}
+          {plan && plan.rows.length === 0 && <Alert kind="warning">{empty}</Alert>}
           {plan && plan.rows.length > 0 && (
             <>
               <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-700">

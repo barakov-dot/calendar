@@ -26,4 +26,8 @@ class OdataConnection(Base):
     check_message: Mapped[str] = mapped_column(Text, default="", server_default="")
     # сколько объектов каждого вида открыто в интерфейсе
     kinds: Mapped[dict | None] = mapped_column(JSONB)
+    # раз в день воркер сам записывает налог АУСН
+    auto_ausn: Mapped[bool] = mapped_column(default=False, server_default="false")
+    auto_checked_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    auto_message: Mapped[str] = mapped_column(Text, default="", server_default="")
     updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))

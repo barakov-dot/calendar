@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { Alert, Button, Card, ErrorText, Field } from '../../components/ui'
+import { Alert, Button, Card, Checkbox, ErrorText, Field } from '../../components/ui'
 import { api } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 
@@ -14,6 +14,9 @@ export interface Odata {
   check_ok: boolean | null
   check_message: string
   kinds: Record<string, number> | null
+  auto_ausn?: boolean
+  auto_checked_at?: string | null
+  auto_message?: string
 }
 
 const KIND_NAMES: Record<string, string> = {
@@ -34,7 +37,13 @@ const KIND_NAMES: Record<string, string> = {
 }
 
 /** Подключение организации к опубликованной базе 1С. */
-export default function OdataBlock({ companyId }: { companyId: number }) {
+export default function OdataBlock({
+  companyId,
+  ausn = false,
+}: {
+  companyId: number
+  ausn?: boolean
+}) {
   const url = `/companies/${companyId}/odata`
   const saved = useQuery({
     queryKey: ['odata', companyId],
@@ -52,6 +61,7 @@ export default function OdataBlock({ companyId }: { companyId: number }) {
           saved={saved.data}
         />
       )}
+      {ausn && saved.data?.configured && <Auto companyId={companyId} saved={saved.data} />}
     </div>
   )
 }
@@ -146,6 +156,37 @@ function Form({ companyId, saved }: { companyId: number; saved: Odata }) {
         )}
       </div>
       {!dirty && !check.isPending && <Result data={saved} />}
+    </Card>
+  )
+}
+
+/** Ежедневная загрузка налога АУСН без участия человека. */
+function Auto({ companyId, saved }: { companyId: number; saved: Odata }) {
+  const queryClient = useQueryClient()
+  const change = useMutation({
+    mutationFn: (auto_ausn: boolean) =>
+      api<Odata>(`/companies/${companyId}/odata`, { method: 'PATCH', body: { auto_ausn } }),
+    onSuccess: (data) => queryClient.setQueryData(['odata', companyId], data),
+  })
+  return (
+    <Card title="Автоматическая загрузка">
+      <Checkbox
+        label="Загружать налог АУСН автоматически"
+        checked={saved.auto_ausn ?? false}
+        disabled={change.isPending}
+        onChange={(checked) => change.mutate(checked)}
+      />
+      <p className="text-sm text-slate-500 dark:text-slate-400">
+        Раз в день утром берутся суммы за два прошедших месяца и сразу записываются в платежи,
+        клиент их видит. Оплаченные и введённые вручную суммы не меняются. Первая загрузка — в
+        течение пары минут после включения.
+      </p>
+      <ErrorText error={change.error} />
+      {saved.auto_ausn && saved.auto_checked_at && (
+        <Alert kind="info">
+          {formatDateTime(saved.auto_checked_at)}: {saved.auto_message}
+        </Alert>
+      )}
     </Card>
   )
 }

@@ -25,6 +25,12 @@ class OdataIn(BaseModel):
     password: str = Field("", max_length=200)
 
 
+class AutoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    auto_ausn: bool
+
+
 class OdataOut(BaseModel):
     configured: bool
     url: str = ""
@@ -35,6 +41,9 @@ class OdataOut(BaseModel):
     check_ok: bool | None = None
     check_message: str = ""
     kinds: dict[str, int] | None = None
+    auto_ausn: bool = False
+    auto_checked_at: datetime | None = None
+    auto_message: str = ""
 
 
 def _out(found: OdataConnection | None) -> OdataOut:
@@ -49,6 +58,9 @@ def _out(found: OdataConnection | None) -> OdataOut:
         check_ok=found.check_ok,
         check_message=found.check_message,
         kinds=found.kinds,
+        auto_ausn=found.auto_ausn,
+        auto_checked_at=found.auto_checked_at,
+        auto_message=found.auto_message,
     )
 
 
@@ -82,6 +94,13 @@ async def save(company_id: int, body: OdataIn, user: ManagerUser, db: Database) 
         )
     except connection.ConnectionSettingsError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+    return _out(found)
+
+
+@router.patch("")
+async def set_auto(company_id: int, body: AutoIn, user: ManagerUser, db: Database) -> OdataOut:
+    found = await _existing(db, company_id)
+    await connection.set_auto(db, user, found, body.auto_ausn)
     return _out(found)
 
 

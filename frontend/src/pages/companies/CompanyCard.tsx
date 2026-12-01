@@ -15,7 +15,7 @@ import ClientsBlock from './ClientsBlock'
 import { RequisiteFields, TaxFields } from './CompanyFields'
 import type { PatentData } from './PatentForm'
 import OdataBlock from './OdataBlock'
-import PayrollBlock from './PayrollBlock'
+import PayrollBlock, { AusnBlock } from './PayrollBlock'
 import PatentList from './PatentList'
 import RosstatBlock from './RosstatBlock'
 import SignaturesBlock from './SignaturesBlock'
@@ -110,9 +110,12 @@ function Loaded({ company, user }: { company: Company; user: User }) {
       {tab === 'signatures' && <SignaturesBlock companyId={company.id} editable={active} />}
       {tab === 'odata' && editable && (
         <div className="space-y-4">
+          {active && company.main_regime.startsWith('ausn') && <AusnBlock companyId={company.id} />}
           {active && <PayrollBlock companyId={company.id} />}
           {/* адреса и пароли баз видят только руководители */}
-          {isManager(user.role) && <OdataBlock companyId={company.id} />}
+          {isManager(user.role) && (
+            <OdataBlock companyId={company.id} ausn={company.main_regime.startsWith('ausn')} />
+          )}
           {!active && !isManager(user.role) && (
             <p className="text-sm">Организация в архиве: суммы не загружаются.</p>
           )}
@@ -207,8 +210,15 @@ function Patents({ company }: { company: Company }) {
   const base = `/companies/${company.id}/patents`
   const change = useCompanyAction(
     company.id,
-    ({ method, id, body }: { method: 'POST' | 'PATCH' | 'DELETE'; id?: number; body?: PatentData }) =>
-      api(id ? `${base}/${id}` : base, { method, body }),
+    ({
+      method,
+      id,
+      body,
+    }: {
+      method: 'POST' | 'PATCH' | 'DELETE'
+      id?: number
+      body?: PatentData
+    }) => api(id ? `${base}/${id}` : base, { method, body }),
   )
   // сервер не принимает id в теле запроса
   const fields = ({ number, region, date_start, date_end, cost_kopecks }: PatentData) => ({

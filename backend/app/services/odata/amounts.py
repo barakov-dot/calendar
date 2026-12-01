@@ -12,6 +12,7 @@ from app.models import Company, Task, User
 from app.models.company import Regime
 from app.services import audit
 from app.services.notify.messages import money
+from app.services.odata.ausn import AusnTax
 from app.services.odata.payroll import ADVANCE, OTHER, SALARY, Payroll, next_month
 from app.services.task_state import amount_kept
 
@@ -174,6 +175,28 @@ async def plan(
     return Plan(found.month, rows, warnings)
 
 
+async def plan_ausn(db: AsyncSession, company: Company, found: AusnTax, lock: bool = False) -> Plan:
+    query = select(Task).where(
+        Task.company_id == company.id,
+        Task.rule_code == "ausn_tax",
+        Task.period_key == _key(found.month),
+    )
+    task = await db.scalar(query.with_for_update() if lock else query)
+    name = f"{found.month.month:02d}.{found.month.year}"
+    warnings = list(found.warnings)
+    if task is None:
+        if found.kopecks:
+            warnings.append(
+                f"Налог АУСН за {name}: {money(found.kopecks)} записать некуда, такого платежа "
+                "нет. Проверьте настройки организации."
+            )
+        return Plan(found.month, [], warnings)
+    kept = amount_kept(task) if found.kopecks else NO_DATA
+    if kept and found.kopecks and task.amount_kopecks != found.kopecks:
+        warnings.append("Платёж не меняется, и его сумма отличается от 1С.")
+    return Plan(found.month, [Row(task, found.kopecks, kept, found.source, "")], warnings)
+
+
 def changes(found: Plan) -> dict[int, int]:
     """Что будет записано: задача → копейки."""
     return {
@@ -183,15 +206,18 @@ def changes(found: Plan) -> dict[int, int]:
     }
 
 
-async def apply(db: AsyncSession, actor: User, company: Company, found: Plan) -> int:
-    """Записывает суммы по плану, составленному с блокировкой задач."""
+async def apply(db: AsyncSession, actor: User | None, company: Company, found: Plan) -> int:
+    """Записывает суммы по плану, составленному с блокировкой задач.
+
+    actor — None при автоматической загрузке.
+    """
     written = changes(found)
     for row in found.rows:
         if row.task.id in written:
             row.task.amount_kopecks = written[row.task.id]
     audit.record(
         db,
-        actor.id,
+        actor.id if actor else None,
         "task.odata_amounts",
         "company",
         company.id,

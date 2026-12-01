@@ -32,6 +32,7 @@ from app.services.monitoring import (
 )
 from app.services.notify.planner import plan
 from app.services.notify.sender import deliver
+from app.services.odata import auto as odata_auto
 from app.services.rosstat import client as rosstat
 from app.services.rosstat import sync as rosstat_sync
 from app.services.tasks import Result, regenerate_all, today
@@ -230,6 +231,21 @@ async def run_rosstat(stop: asyncio.Event, store: SettingsStore) -> None:
             await asyncio.wait_for(stop.wait(), PLAN_SECONDS)
 
 
+async def run_odata(stop: asyncio.Event, store: SettingsStore) -> None:
+    """Раз в день загружает из 1С налог АУСН там, где это включено."""
+    while not stop.is_set():
+        try:
+            async with get_sessionmaker()() as db:
+                count = await odata_auto.run_due(
+                    db, datetime.now(UTC), store.get().company.timezone
+                )
+            if count:
+                logger.info("Налог АУСН из 1С: обработано организаций %s", count)
+        except Exception:
+            logger.exception("Не удалось загрузить налог АУСН из 1С")
+        await wait_any(stop, seconds=PLAN_SECONDS)
+
+
 async def main(stop: asyncio.Event) -> None:
     config = get_config()
     store = get_store()
@@ -254,6 +270,7 @@ async def main(stop: asyncio.Event) -> None:
         asyncio.create_task(run_notifications(stop, store, config, sender, status=status)),
         asyncio.create_task(run_monitor(store, config, alerts)),
         asyncio.create_task(run_rosstat(stop, store)),
+        asyncio.create_task(run_odata(stop, store)),
     ]
     try:
         await run_telegram_check(stop, store, config, client)

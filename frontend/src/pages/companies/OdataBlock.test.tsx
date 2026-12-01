@@ -23,7 +23,7 @@ const saved: Odata = {
   has_password: true,
 }
 
-function setup(initial: Odata, checked: Partial<Odata>) {
+function setup(initial: Odata, checked: Partial<Odata>, ausn = false) {
   const calls: { method: string; url: string; body: unknown }[] = []
   let state = initial
   vi.stubGlobal(
@@ -34,6 +34,14 @@ function setup(initial: Odata, checked: Partial<Odata>) {
         url,
         body: init.body ? JSON.parse(String(init.body)) : undefined,
       })
+      if (init.method === 'PATCH') {
+        state = {
+          ...saved,
+          auto_ausn: true,
+          auto_checked_at: '2026-12-01T04:00:00Z',
+          auto_message: 'За 11.2026 записано.',
+        }
+      }
       if (init.method === 'PUT') state = saved
       if (init.method === 'POST') {
         state = { ...saved, checked_at: '2026-12-01T10:00:00Z', ...checked }
@@ -43,7 +51,7 @@ function setup(initial: Odata, checked: Partial<Odata>) {
   )
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <OdataBlock companyId={1} />
+      <OdataBlock companyId={1} ausn={ausn} />
     </QueryClientProvider>,
   )
   return { calls, user: userEvent.setup() }
@@ -85,5 +93,14 @@ describe('подключение к 1С', () => {
     await screen.findByText('Сервер не принял логин или пароль')
     screen.getByText(/без шифрования/)
     expect(calls.some((call) => call.method === 'PUT')).toBe(false)
+  })
+
+  it('для АУСН включает автоматическую загрузку галочкой', async () => {
+    const { calls, user } = setup(saved, {}, true)
+
+    await user.click(await screen.findByLabelText('Загружать налог АУСН автоматически'))
+
+    expect(await screen.findByText(/За 11.2026 записано/)).toBeTruthy()
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({ auto_ausn: true })
   })
 })

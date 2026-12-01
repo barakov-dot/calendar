@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { months } from './months'
-import PayrollBlock, { type PayrollRow } from './PayrollBlock'
+import PayrollBlock, { AusnBlock, type PayrollRow } from './PayrollBlock'
 
 const row: PayrollRow = {
   task_id: 1,
@@ -25,7 +25,7 @@ const rows: PayrollRow[] = [
   { ...row, task_id: 4, title: 'Травматизм', new_kopecks: null, kept: 'в 1С нет суммы' },
 ]
 
-function setup(configured = true) {
+function setup(configured = true, Block = PayrollBlock) {
   const calls: { url: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
@@ -42,7 +42,7 @@ function setup(configured = true) {
   render(
     <MemoryRouter>
       <QueryClientProvider client={new QueryClient()}>
-        <PayrollBlock companyId={5} />
+        <Block companyId={5} />
       </QueryClientProvider>
     </MemoryRouter>,
   )
@@ -65,6 +65,21 @@ describe('суммы по зарплате из 1С', () => {
     const sent = calls.find((call) => call.url.endsWith('/companies/5/payroll/apply'))
     expect(sent?.body).toMatchObject({ amounts: [{ task_id: 1, kopecks: 1500000 }] })
     expect(screen.queryByRole('button', { name: /Записать/ })).toBeNull()
+  })
+
+  it('налог АУСН грузится отдельной кнопкой за прошлый месяц', async () => {
+    const { calls, user } = setup(true, AusnBlock)
+
+    await user.click(await screen.findByRole('button', { name: 'Загрузить налог АУСН' }))
+    await user.click(await screen.findByRole('button', { name: 'Записать суммы (1)' }))
+
+    expect(await screen.findByText(/Суммы записаны/)).toBeTruthy()
+    expect(calls.map((call) => call.url).filter((url) => url.includes('/ausn/'))).toEqual([
+      '/api/companies/5/ausn/preview',
+      '/api/companies/5/ausn/apply',
+    ])
+    const previous = months(new Date())[1].value
+    expect(calls.find((call) => call.url.endsWith('/preview'))?.body).toEqual({ month: previous })
   })
 
   it('без настройки подключения объясняет, кто её задаёт', async () => {

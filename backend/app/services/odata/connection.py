@@ -39,10 +39,20 @@ async def save(
     found.url, found.username, found.updated_by = url, username, actor.id
     found.checked_at = found.check_ok = found.kinds = None
     found.check_message = ""
+    # с новыми настройками автозагрузка выполняется сразу
+    found.auto_checked_at, found.auto_message = None, ""
     # адрес и логин в журнал не пишутся
     audit.record(db, actor.id, "odata.save", "company", company.id)
     await db.commit()
     return found
+
+
+async def set_auto(db: AsyncSession, actor: User, found: OdataConnection, enabled: bool) -> None:
+    """Включает ежедневную загрузку налога АУСН; первая — в течение минуты."""
+    found.auto_ausn, found.updated_by = enabled, actor.id
+    found.auto_checked_at, found.auto_message = None, ""
+    audit.record(db, actor.id, "odata.auto", "company", found.company_id, {"auto_ausn": enabled})
+    await db.commit()
 
 
 async def check(
