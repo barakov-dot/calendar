@@ -90,6 +90,10 @@ COMPANY_ENDPOINTS = [
     ("DELETE", "/api/companies/{company_id}/signatures/{signature_id}", None),
     ("GET", "/api/companies/{company_id}/rosstat", None),
     ("POST", "/api/companies/{company_id}/rosstat/refresh", None),
+    ("GET", "/api/companies/{company_id}/odata", None),
+    ("PUT", "/api/companies/{company_id}/odata", {"url": "http://1c", "username": "u"}),
+    ("DELETE", "/api/companies/{company_id}/odata", None),
+    ("POST", "/api/companies/{company_id}/odata/check", None),
 ]
 
 

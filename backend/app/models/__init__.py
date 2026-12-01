@@ -19,6 +19,7 @@ from app.models.notification import (
     NotificationStatus,
     NotificationType,
 )
+from app.models.odata import OdataConnection
 from app.models.rosstat import RosstatForm
 from app.models.task import (
     Audience,
@@ -66,6 +67,7 @@ __all__ = [
     "NotificationSettings",
     "NotificationStatus",
     "NotificationType",
+    "OdataConnection",
     "Patent",
     "ProfitAdvances",
     "RecurringReminder",

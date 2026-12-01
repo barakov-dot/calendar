@@ -14,6 +14,7 @@ import CompanyTasks from './CompanyTasks'
 import ClientsBlock from './ClientsBlock'
 import { RequisiteFields, TaxFields } from './CompanyFields'
 import type { PatentData } from './PatentForm'
+import OdataBlock from './OdataBlock'
 import PatentList from './PatentList'
 import RosstatBlock from './RosstatBlock'
 import SignaturesBlock from './SignaturesBlock'
@@ -46,6 +47,7 @@ const TAB_KEYS = [
   'clients',
   'reminders',
   'signatures',
+  'odata',
 ] as const
 type Tab = (typeof TAB_KEYS)[number]
 
@@ -84,6 +86,8 @@ function Loaded({ company, user }: { company: Company; user: User }) {
     ['clients', `Клиенты · ${company.members.length}`],
     ['reminders', 'Напоминания'],
     ['signatures', 'ЭЦП'],
+    // адреса и пароли баз видят только руководители
+    ...(isManager(user.role) ? ([['odata', '1С']] as [Tab, string][]) : []),
   ]
 
   return (
@@ -103,6 +107,7 @@ function Loaded({ company, user }: { company: Company; user: User }) {
       {tab === 'reminders' && <ReminderBlock companyId={company.id} editable={active} />}
       {tab === 'clients' && <ClientsBlock company={company} user={user} />}
       {tab === 'signatures' && <SignaturesBlock companyId={company.id} editable={active} />}
+      {tab === 'odata' && isManager(user.role) && <OdataBlock companyId={company.id} />}
       {/* вкладка скрывается, а не удаляется: несохранённые правки не теряются */}
       <div className={tab === 'params' ? 'space-y-4' : 'hidden'}>
         <div className={`flex flex-wrap items-center gap-2 text-sm ${editable ? '' : 'hidden'}`}>

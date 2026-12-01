@@ -70,6 +70,7 @@ backend/
       notify/     # формирование и отправка уведомлений
       telegram/   # фабрика Bot/сессии с учётом прокси из настроек
       dadata/     # клиент DaData
+      odata/      # чтение баз 1С по OData (только GET); пароли зашифрованы ключом из JWT_SECRET
     worker.py     # планировщик рассылок
   alembic/
   tests/
