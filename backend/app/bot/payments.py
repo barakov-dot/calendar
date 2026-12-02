@@ -70,8 +70,10 @@ def build_router(store: SettingsStore) -> Router:
                 query = query.where(Task.kind == TaskKind.PAYMENT, Task.due_date >= current)
             rows = [(task, company) for task, company in await db.execute(query)]
         text = messages.overview(f"{title} на {messages.short(current)}", rows, current)
+        plain, entities = messages.render(text or NOTHING)
         await message.answer(
-            text or NOTHING,
+            plain,
+            entities=entities or None,
             reply_markup=messages.keyboard(messages.calendar_button(store.get())),
         )
 

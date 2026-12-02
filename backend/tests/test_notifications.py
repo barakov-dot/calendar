@@ -9,7 +9,16 @@ from app.core.settings_store import AppSettings, get_store
 from app.core.settings_store import NotificationSettings as NotificationsSection
 from app.models import CompanyMember, Notification, NotificationSettings, Role, Task
 from app.services.calendar.workdays import load_missing_years
-from app.services.notify.messages import action_label, bold, marker, render, task_line
+from app.services.notify.messages import (
+    action_line,
+    bold,
+    client_reminder,
+    date_phrase,
+    marker,
+    ndfl_period,
+    overview,
+    render,
+)
 from app.services.notify.planner import plan, workdays_until
 from app.services.notify.queue import enqueue
 from app.services.notify.sender import deliver
@@ -200,13 +209,15 @@ async def test_messages_and_buttons(db, world, bot, telegram):
         chat: (text, kb) for (chat, text), kb in zip(telegram.sent, telegram.keyboards, strict=True)
     }
     text, buttons = sent[200]
-    assert text.startswith("🟢 Оплата: ООО «Ромашка»: до 03.12 — Налог — 33 333,34 ₽")
+    assert text.startswith(
+        "🟢 Оплата — до 3 декабря (четверг)\nНалог\nООО «Ромашка»\nСумма: 33 333,34 ₽"
+    )
     assert "Реквизиты у бухгалтера" in text
     assert [b["text"] for b in buttons] == ["Оплатил", "Открыть календарь"]
     assert buttons[1]["web_app"]["url"] == "https://cal.example/"
     assert [b["text"] for b in sent[300][1]] == ["Открыть календарь"]
     digest, _ = sent[100]
-    assert "Ближайшие 7 дней: 1" in digest
+    assert "Четверг, 3 декабря\nОплата: Налог — 33 333,34 ₽\nООО «Ромашка»" in digest
     assert set(await statuses(db)) == {"sent"}
     assert await send(db, bot) == 0
 
@@ -364,7 +375,7 @@ async def test_circles_in_every_list(db, world, bot, telegram):
     await send(db, bot)
 
     digest = next(text for chat, text in telegram.sent if text.startswith("Доброе утро"))
-    lines = {line.split(" ")[0] for line in digest.splitlines() if "Через" in line}
+    lines = {line.split(" ")[0] for line in digest.splitlines() if line[:1] and line[0] in "🔴🟡🟢"}
     assert lines == {"🔴", "🟡", "🟢"}
     (reminder,) = [text for chat, text in telegram.sent if chat == 200]
     assert {part[0] for part in reminder.split("\n\n")[1:]} == {"🔴", "🟡", "🟢"}
@@ -509,29 +520,144 @@ def test_render_ignores_broken_marks():
     assert render(f"{cut} х") == ("Оплата: х", [])
 
 
+def bold_parts(text: str, entities) -> set[str]:
+    raw = text.encode("utf-16-le")
+    return {
+        raw[e["offset"] * 2 : (e["offset"] + e["length"]) * 2].decode("utf-16-le") for e in entities
+    }
+
+
 @pytest.mark.parametrize(
-    ("kind", "title", "label", "shown"),
+    ("kind", "rule", "key", "title", "expected"),
     [
-        ("payment", "НДС за 3 квартал", "Оплата:", "НДС за 3 квартал"),
+        ("payment", None, None, "НДС за III квартал", "Оплата: НДС за III квартал"),
+        (
+            "payment",
+            "ndfl_end_payment",
+            "2026-11",
+            "x",
+            "Оплата НДФЛ за период 23–30 ноября 2026 г.",
+        ),
+        ("payment", "ndfl_payment", "2026-11", "x", "Оплата НДФЛ за период 1–22 ноября 2026 г."),
+        ("payment", "ndfl_december", "2026-12", "x", "Оплата НДФЛ за период 23–31 декабря 2026 г."),
         (
             "notice",
-            "НДФЛ с 23-го до конца месяца (ноябрь 2026): уведомление",
-            "Сдача отчётности:",
-            "НДФЛ с 23-го до конца месяца (ноябрь 2026)",
+            "ndfl_end_notice",
+            "2026-11",
+            "x",
+            "Сдача отчётности по НДФЛ за период 23–30 ноября 2026 г.",
         ),
-        ("report", "Отчёт: уведомление", "Сдача отчётности:", "Отчёт"),
-        ("other", "Позвонить клиенту", None, "Позвонить клиенту"),
+        (
+            "notice",
+            "ndfl_end_notice",
+            "2027-02",
+            "x",
+            "Сдача отчётности по НДФЛ за период 23–28 февраля 2027 г.",
+        ),
+        (
+            "notice",
+            None,
+            None,
+            "Транспортный налог: уведомление за 2026 год",
+            "Сдача отчётности: Транспортный налог: уведомление за 2026 год",
+        ),
+        ("report", None, None, "6-НДФЛ за год", "Сдача отчётности: 6-НДФЛ за год"),
+        ("other", None, None, "Позвонить клиенту", "Позвонить клиенту"),
     ],
 )
-async def test_task_line_starts_with_action(db, world, kind, title, label, shown):
-    task = await add_task(db, world["company"], day(3), kind=kind, title=title)
+async def test_action_line(db, world, kind, rule, key, title, expected):
+    task = await add_task(
+        db, world["company"], day(3), kind=kind, rule_code=rule, period_key=key, title=title
+    )
 
-    text, entities = render(task_line(task, world["company"], TODAY))
+    text, entities = render(action_line(task))
 
-    assert f" {label} " in text if label else "Оплата" not in text
-    assert ("Сдача отчётности" in text) is (label == "Сдача отчётности:")
-    assert f": {shown} (до " in text
-    assert len(entities) == (1 if label else 0)
+    assert text == expected
+    assert len(entities) == (0 if kind == "other" else 1)
+
+
+def test_ndfl_period_only_for_salary_ndfl():
+    assert ndfl_period(Task(rule_code="usn_advance", period_key="2026-Q3")) is None
+    assert ndfl_period(Task(rule_code="ndfl_payment", period_key="bad")) is None
+
+
+@pytest.mark.parametrize(
+    ("offset", "text"),
+    [
+        (0, "Сегодня, 26 ноября"),
+        (1, "Завтра, 27 ноября"),
+        (2, "Послезавтра, 28 ноября"),
+        (4, "Понедельник, 30 ноября"),
+    ],
+)
+def test_date_phrase(offset, text):
+    assert date_phrase(day(offset), TODAY) == text
+
+
+async def test_overview_groups_by_date(db, world):
+    company = world["company"]
+    rows = [
+        (await add_task(db, company, day(-1), title="Старое"), company),
+        (
+            await add_task(
+                db,
+                company,
+                day(1),
+                kind="notice",
+                rule_code="ndfl_end_notice",
+                period_key="2026-11",
+                title="x",
+                amount_kopecks=None,
+            ),
+            company,
+        ),
+        (await add_task(db, company, day(1), title="Налог", amount_kopecks=None), company),
+        (await add_task(db, company, day(5), title="Позже"), company),
+    ]
+
+    text = overview("Доброе утро", rows, TODAY)
+    name = company.short_name or company.name
+
+    assert text == "\n\n".join(
+        [
+            "Доброе утро",
+            f"🔴 \ue000Просрочено\ue001\n\ue000Оплата:\ue001 Старое — 33 333,34 ₽\n{name}"
+            " — срок был 25.11",
+            f"🔴 \ue000Завтра, 27 ноября\ue001\n\ue000Сдача отчётности\ue001 "
+            f"по НДФЛ за период 23–30 ноября 2026 г.\n{name}"
+            f"\n\n\ue000Оплата:\ue001 Налог\n{name}",
+            f"🟡 \ue000Вторник, 1 декабря\ue001\n\ue000Оплата:\ue001 Позже — 33 333,34 ₽\n{name}",
+        ]
+    )
+
+
+async def test_overview_limits_lines_per_date(db, world):
+    company = world["company"]
+    rows = [(await add_task(db, company, day(1), title=f"Д{n}"), company) for n in range(17)]
+
+    text = overview("Заголовок", rows, TODAY)
+
+    assert text.count("Оплата:") == 15 and text.endswith("…и ещё 2")
+
+
+async def test_client_reminder_wording(db, world):
+    company = world["company"]
+    task = await add_task(
+        db, company, day(1), rule_code="ndfl_end_payment", period_key="2026-11", title="x"
+    )
+
+    text, entities = render(client_reminder(task, company, TODAY))
+
+    name = company.short_name or company.name
+    assert (
+        text == f"🔴 Оплата — завтра, 27 ноября\nНДФЛ за период 23–30 ноября 2026 г.\n{name}"
+        "\nСумма: 33 333,34 ₽"
+    )
+    assert bold_parts(text, [e.model_dump() for e in entities]) == {"Оплата — завтра, 27 ноября"}
+    assert client_reminder(task, company, day(2)).startswith(
+        "🔴 \ue000Оплата — срок прошёл 27 ноября"
+    )
+    assert "сегодня, 27 ноября" in client_reminder(task, company, day(1))
 
 
 async def test_digest_sends_bold_action(db, world, bot, telegram):
@@ -544,13 +670,7 @@ async def test_digest_sends_bold_action(db, world, bot, telegram):
     index = next(i for i, (_, text) in enumerate(telegram.sent) if text.startswith("Доброе утро"))
     text = telegram.sent[index][1]
     assert "Сдача отчётности: " in text and "Оплата: " in text and "\ue000" not in text
-    bold_parts = {
-        text.encode("utf-16-le")[e["offset"] * 2 : (e["offset"] + e["length"]) * 2].decode(
-            "utf-16-le"
-        )
-        for e in telegram.entities[index]
-    }
-    assert bold_parts == {"Сдача отчётности:", "Оплата:"}
+    assert {"Сдача отчётности:", "Оплата:"} <= bold_parts(text, telegram.entities[index])
 
 
 async def test_labels_follow_settings(db, world):
@@ -558,5 +678,5 @@ async def test_labels_follow_settings(db, world):
     pay = await add_task(db, world["company"], day(3))
     report = await add_task(db, world["company"], day(3), kind="report", title="Отчёт")
 
-    assert render(action_label(pay, custom))[0] == "К оплате: "
-    assert action_label(report, custom) == ""
+    assert render(action_line(pay, custom))[0] == "К оплате: Налог"
+    assert action_line(report, custom) == "Отчёт"

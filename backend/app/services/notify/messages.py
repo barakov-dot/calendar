@@ -1,12 +1,13 @@
 """Тексты и кнопки сообщений. Без разметки: названия из базы не интерпретируются."""
 
-from collections.abc import Iterable
+import calendar
 from datetime import date
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, MessageEntity, WebAppInfo
 
 from app.core.settings_store import AppSettings, get_store
 from app.models import Company, Demand, Task, TaskKind
+from app.services.rules.engine import MONTHS_GENITIVE
 
 MESSAGE_LIMIT = 4000
 LINES_PER_SECTION = 15
@@ -64,34 +65,81 @@ def render(text: str) -> tuple[str, list[MessageEntity]]:
     return "".join(plain), entities
 
 
-def action_label(task: Task, settings: AppSettings | None = None) -> str:
-    """Что нужно сделать: жирная подпись в начале строки (текст — в настройках)."""
+NDFL_HALVES = {
+    "ndfl_notice": 1,
+    "ndfl_payment": 1,
+    "ndfl_end_notice": 2,
+    "ndfl_end_payment": 2,
+    "ndfl_december_notice": 3,
+    "ndfl_december": 3,
+}
+WEEKDAYS = "понедельник вторник среда четверг пятница суббота воскресенье".split()
+
+
+def ndfl_period(task: Task) -> str | None:
+    """«23–30 ноября 2026 г.» для задач по НДФЛ с зарплаты; для остальных None."""
+    half = NDFL_HALVES.get(task.rule_code or "")
+    if half is None or not task.period_key:
+        return None
+    try:
+        year, month = (int(part) for part in task.period_key.split("-"))
+    except ValueError:
+        return None
+    if half == 1:
+        days = "1–22"
+    elif half == 2:
+        days = f"23–{calendar.monthrange(year, month)[1]}"
+    else:
+        days = "23–31"
+    return f"{days} {MONTHS_GENITIVE[month - 1]} {year} г."
+
+
+def subject(task: Task) -> str:
+    """Что за налог или отчёт и за какой период."""
+    period = ndfl_period(task)
+    return f"НДФЛ за период {period}" if period else task.title
+
+
+def action_name(task: Task, settings: AppSettings | None = None) -> str:
+    """Подпись из настроек: «Оплата» для платежей, «Сдача отчётности» для отчётов."""
     notifications = (settings or get_store().get()).notifications
     if task.kind == TaskKind.PAYMENT:
-        label = notifications.label_payment
-    elif task.kind in (TaskKind.REPORT, TaskKind.NOTICE):
-        label = notifications.label_report
-    else:
-        label = ""
-    return bold(f"{label}:") + " " if label else ""
+        return notifications.label_payment
+    if task.kind in (TaskKind.REPORT, TaskKind.NOTICE):
+        return notifications.label_report
+    return ""
 
 
-def display_title(task: Task) -> str:
-    """Название без хвоста «: уведомление» — вместо него в начале строки подпись из настроек."""
-    title = task.title
-    if task.kind in (TaskKind.REPORT, TaskKind.NOTICE) and title.endswith(": уведомление"):
-        return title[: -len(": уведомление")]
-    return title
+def action_line(task: Task, settings: AppSettings | None = None) -> str:
+    """«Сдача отчётности по НДФЛ за период …», «Оплата НДФЛ за период …»,
+    у остальных — «Оплата: НДС за 3 квартал 2026». Подпись жирная."""
+    label = action_name(task, settings)
+    text = subject(task)
+    if not label:
+        return text
+    if ndfl_period(task):
+        by = "по " if task.kind != TaskKind.PAYMENT else ""
+        return f"{bold(label)} {by}{text}"
+    return f"{bold(label + ':')} {text}"
 
 
-def task_line(task: Task, company: Company | None, current: date) -> str:
-    parts = [
-        f"{marker(task.due_date, current)} {action_label(task)}{company_name(company)}: "
-        f"{display_title(task)} (до {short(task.due_date)})"
-    ]
+def date_phrase(due: date, current: date) -> str:
+    """«Завтра, 3 декабря»; дальше — «Понедельник, 7 декабря»."""
+    left = (due - current).days
+    day = f"{due.day} {MONTHS_GENITIVE[due.month - 1]}"
+    names = {0: "Сегодня", 1: "Завтра", 2: "Послезавтра"}
+    head = names.get(left) or WEEKDAYS[due.weekday()].capitalize()
+    return f"{head}, {day}"
+
+
+def task_entry(task: Task, company: Company | None, overdue: bool = False) -> str:
+    first = action_line(task)
     if task.amount_kopecks is not None:
-        parts.append(money(task.amount_kopecks))
-    return " — ".join(parts)
+        first += f" — {money(task.amount_kopecks)}"
+    second = company_name(company)
+    if overdue:
+        second += f" — срок был {short(task.due_date)}"
+    return f"{first}\n{second}"
 
 
 def plain_line(task: Task, company: Company) -> str:
@@ -152,12 +200,17 @@ def demand_share(
     return "\n".join(lines)
 
 
-def section(title: str, rows: Iterable[tuple[Task, Company | None]], current: date) -> str:
-    rows = list(rows)
-    lines = [task_line(task, company, current) for task, company in rows[:LINES_PER_SECTION]]
+def block(heading: str, rows: list[tuple[Task, Company | None]], overdue: bool = False) -> str:
+    entries = [task_entry(task, company, overdue) for task, company in rows[:LINES_PER_SECTION]]
     if len(rows) > LINES_PER_SECTION:
-        lines.append(f"…и ещё {len(rows) - LINES_PER_SECTION}")
-    return f"{title}: {len(rows)}\n" + "\n".join(lines)
+        entries.append(f"…и ещё {len(rows) - LINES_PER_SECTION}")
+    return heading + "\n" + "\n\n".join(entries)
+
+
+def section(title: str, rows: list[tuple[Task, Company | None]], current: date) -> str:
+    """Простой список без деления по датам: «Просрочено», «Заполните сумму»."""
+    late = title == "Просрочено"
+    return block(f"{title}: {len(rows)}", rows, overdue=late)
 
 
 def clip(text: str) -> str:
@@ -165,31 +218,38 @@ def clip(text: str) -> str:
 
 
 def overview(header: str, rows: list[tuple[Task, Company | None]], current: date) -> str | None:
-    """Просроченное, сегодня и ближайшие дни. None — сообщать нечего."""
-    groups = (
-        ("Просрочено", [row for row in rows if row[0].due_date < current]),
-        ("Сегодня", [row for row in rows if row[0].due_date == current]),
-        ("Ближайшие 7 дней", [row for row in rows if row[0].due_date > current]),
-    )
-    parts = [section(title, items, current) for title, items in groups if items]
+    """Просроченное и ближайшие дни, по датам. None — сообщать нечего."""
+    parts = []
+    late = [row for row in rows if row[0].due_date < current]
+    if late:
+        parts.append(block(f"🔴 {bold('Просрочено')}", late, overdue=True))
+    for due in sorted({row[0].due_date for row in rows if row[0].due_date >= current}):
+        heading = f"{marker(due, current)} {bold(date_phrase(due, current))}"
+        parts.append(block(heading, [row for row in rows if row[0].due_date == due]))
     return clip("\n\n".join([header, *parts])) if parts else None
 
 
 def client_reminder(task: Task, company: Company, current: date) -> str:
-    if task.due_date < current:
-        start = f"срок оплаты прошёл {short(task.due_date)}"
-    elif task.due_date == current:
-        start = f"сегодня, {short(task.due_date)}, срок оплаты"
+    label = action_name(task)
+    left = (task.due_date - current).days
+    if left < 0:
+        when = f"срок прошёл {task.due_date.day} {MONTHS_GENITIVE[task.due_date.month - 1]}"
+    elif left <= 2:
+        when = date_phrase(task.due_date, current).lower()
     else:
-        start = f"до {short(task.due_date)}"
-    text = (
-        f"{marker(task.due_date, current)} {action_label(task)}{company_name(company)}: "
-        f"{start} — {task.title}"
-    )
-    if task.postponed_from:
-        text += f" (перенесено с {short(task.postponed_from)})"
+        day = f"{task.due_date.day} {MONTHS_GENITIVE[task.due_date.month - 1]}"
+        when = f"до {day} ({WEEKDAYS[task.due_date.weekday()]})"
+    heading = f"{label} — {when}" if label else when.capitalize()
+    lines = [
+        f"{marker(task.due_date, current)} {bold(heading)}",
+        subject(task),
+        company_name(company),
+    ]
     if task.amount_kopecks is not None:
-        text += f" — {money(task.amount_kopecks)}"
+        lines.append(f"Сумма: {money(task.amount_kopecks)}")
+    if task.postponed_from:
+        lines.append(f"Срок перенесён с {short(task.postponed_from)}")
+    text = "\n".join(lines)
     if task.client_note:
         text += f"\n\n{task.client_note}"
     return clip(text)

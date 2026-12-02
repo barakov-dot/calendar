@@ -318,7 +318,7 @@ async def test_today_and_week_commands(chat, db):
 
     for user in (accountant, payer):
         reply = await chat.command("/today", user.telegram_id)
-        assert "Ромашка: Налог" in reply
+        assert "Оплата: Налог\nРомашка" in reply and "\ue000" not in reply
     assert await chat.command("/week", 999) == ACCESS_BY_INVITE
     stranger = await make_user(db, 888, Role.ACCOUNTANT)
     assert await chat.command("/week", stranger.telegram_id) == NOTHING
@@ -340,7 +340,7 @@ async def test_commands_skip_deadlines_before_calendar_start(chat, db, command):
     company.calendar_start = task.due_date
     await db.commit()
 
-    assert "Ромашка: Налог" in await chat.command(command, accountant.telegram_id)
+    assert "Оплата: Налог\nРомашка" in await chat.command(command, accountant.telegram_id)
 
 
 async def test_block_and_unblock(chat, db):

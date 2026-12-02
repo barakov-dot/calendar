@@ -114,7 +114,7 @@ async def test_client_sees_new_date_and_note(client, db, world):
     assert found.json()["postponed_from"] == "2026-11-27"
     await db.refresh(task)
     text = client_reminder(task, world["company"], date(2026, 11, 30))
-    assert "перенесено с 27.11" in text and "сегодня" in text
+    assert "Срок перенесён с 27.11" in text and "сегодня" in text
 
 
 @pytest.mark.parametrize(("user", "status"), [("helper", 403), ("payer", 403), ("stranger", 404)])
