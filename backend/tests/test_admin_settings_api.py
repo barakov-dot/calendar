@@ -28,6 +28,7 @@ async def admin(db):
         ("PATCH", URL),
         ("POST", f"{URL}/test-proxy"),
         ("POST", f"{URL}/test-dadata"),
+        ("POST", f"{URL}/test-notifications"),
         ("GET", f"{URL}/backups"),
         ("POST", f"{URL}/backups/x/restore"),
         ("GET", "/api/admin/bot-status"),
@@ -186,3 +187,28 @@ async def test_bot_status_unknown(client, admin):
     response = await client.get("/api/admin/bot-status", headers=admin)
 
     assert response.json() == {"state": "unknown", "link": None}
+
+
+async def test_notification_preview_goes_to_admin(client, admin, monkeypatch):
+    sent = []
+
+    async def fake(chat_id, current):
+        sent.append(chat_id)
+
+    monkeypatch.setattr(admin_settings, "send_preview", fake)
+
+    response = await client.post(f"{URL}/test-notifications", headers=admin)
+
+    assert response.json() == {"ok": True, "message": "Пример отправлен вам в Telegram"}
+    assert sent == [1]
+
+
+async def test_notification_preview_reports_error(client, admin, monkeypatch):
+    async def fake(chat_id, current):
+        return "BOT_TOKEN не задан"
+
+    monkeypatch.setattr(admin_settings, "send_preview", fake)
+
+    response = await client.post(f"{URL}/test-notifications", headers=admin)
+
+    assert response.json() == {"ok": False, "message": "BOT_TOKEN не задан"}

@@ -680,3 +680,16 @@ async def test_labels_follow_settings(db, world):
 
     assert render(action_line(pay, custom))[0] == "К оплате: Налог"
     assert action_line(report, custom) == "Отчёт"
+
+
+def test_preview_texts_use_settings_and_invented_data():
+    from app.services.notify.preview import sample_texts
+
+    digest, client_text = sample_texts(TODAY)
+    plain, entities = render(digest)
+
+    assert "Сдача отчётности по НДФЛ за период 1–31 октября" not in plain
+    assert 'по НДФЛ за период 23–31 октября 2026 г.\nООО "Образец"' in plain
+    assert "Просрочено" in plain and "Завтра, 27 ноября" in plain
+    assert len(entities) >= 5 and "\ue000" not in plain
+    assert "Оплата — завтра, 27 ноября" in client_text

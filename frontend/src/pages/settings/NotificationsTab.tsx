@@ -1,8 +1,10 @@
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Alert, Button, Card, Checkbox, ErrorText, Field } from '../../components/ui'
+import { api } from '../../lib/api'
 import { parseOffsets } from '../../lib/format'
-import type { AppSettings } from '../../lib/types'
+import type { AppSettings, CheckResult } from '../../lib/types'
 import { useSaveSettings } from './useSettings'
 
 const DEMAND_RECIPIENTS = [
@@ -30,6 +32,9 @@ export default function NotificationsTab({
   const receiptDays = parseOffsets(receipt, 0, 60)
   const responseDays = parseOffsets(response, 0, 60)
   const save = useSaveSettings()
+  const preview = useMutation({
+    mutationFn: () => api<CheckResult>('/admin/settings/test-notifications', { method: 'POST' }),
+  })
   const change = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
   const days = parseOffsets(offsets)
   const markersBad =
@@ -179,7 +184,10 @@ export default function NotificationsTab({
         Сервис видит только копии, созданные командой make backup. Если вы копируете весь сервер
         другим способом, выключите.
       </p>
-      <ErrorText error={save.error} />
+      {preview.data && (
+        <Alert kind={preview.data.ok ? 'success' : 'error'}>{preview.data.message}</Alert>
+      )}
+      <ErrorText error={save.error ?? preview.error} />
       <Button
         disabled={
           days === null ||
@@ -210,6 +218,15 @@ export default function NotificationsTab({
       >
         Сохранить
       </Button>
+      <div className="space-y-1 border-t border-slate-200 pt-3 dark:border-slate-700">
+        <Button variant="secondary" disabled={preview.isPending} onClick={() => preview.mutate()}>
+          Прислать пример мне в Telegram
+        </Button>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Придут план и напоминание клиенту на выдуманных данных, с уже сохранёнными настройками:
+          сначала нажмите «Сохранить».
+        </p>
+      </div>
     </Card>
   )
 }

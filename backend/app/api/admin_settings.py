@@ -19,6 +19,8 @@ from app.core.settings_store import (
 )
 from app.services import audit
 from app.services.dadata.client import DadataError, check_keys
+from app.services.notify.preview import send_preview
+from app.services.tasks import today
 from app.services.telegram.check import check_connection
 from app.services.telegram.factory import ProxyConfigError, resolve_proxy
 from app.services.telegram.link import bot_link
@@ -125,6 +127,15 @@ async def test_dadata(body: DadataIn, _: AdminUser) -> CheckOut:
     except DadataError as error:
         return CheckOut(ok=False, message=str(error))
     return CheckOut(ok=True, message=message)
+
+
+@router.post("/settings/test-notifications")
+async def test_notifications(admin: AdminUser) -> CheckOut:
+    """Присылает администратору пример плана и напоминания клиенту с сохранёнными настройками."""
+    error = await send_preview(admin.telegram_id, today())
+    if error:
+        return CheckOut(ok=False, message=error)
+    return CheckOut(ok=True, message="Пример отправлен вам в Telegram")
 
 
 @router.get("/settings/backups")
