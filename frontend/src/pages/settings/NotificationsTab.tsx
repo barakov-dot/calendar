@@ -32,6 +32,10 @@ export default function NotificationsTab({
   const save = useSaveSettings()
   const change = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
   const days = parseOffsets(offsets)
+  const markersBad =
+    !(form.marker_green_days >= 2 && form.marker_green_days <= 365) ||
+    !(form.marker_yellow_days >= 1 && form.marker_yellow_days <= 364) ||
+    form.marker_yellow_days >= form.marker_green_days
 
   return (
     <Card title="Уведомления">
@@ -80,6 +84,32 @@ export default function NotificationsTab({
       {signatureDays === null && (
         <Alert kind="error">Укажите целые числа от 1 до 365 через запятую.</Alert>
       )}
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-sm font-medium">Цвет кружка в сообщениях</legend>
+        <Field
+          label="🟢 Зелёный — осталось не меньше (дней)"
+          type="number"
+          min={2}
+          max={365}
+          value={form.marker_green_days}
+          onChange={(event) => change({ marker_green_days: Number(event.target.value) })}
+        />
+        <Field
+          label="🟡 Жёлтый — осталось не меньше (дней)"
+          type="number"
+          min={1}
+          max={364}
+          value={form.marker_yellow_days}
+          onChange={(event) => change({ marker_yellow_days: Number(event.target.value) })}
+        />
+        {markersBad ? (
+          <Alert kind="error">Жёлтый должен начинаться раньше зелёного.</Alert>
+        ) : (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            🔴 Красный — осталось меньше жёлтого, в день срока и просрочка.
+          </p>
+        )}
+      </fieldset>
       <Checkbox
         label="Присылать помощникам напоминания о сроках по их организациям"
         checked={form.assistant_reminders}
@@ -112,8 +142,8 @@ export default function NotificationsTab({
           />
         ))}
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Администратор и главный бухгалтер получают напоминания по всем организациям, бухгалтеры
-          и помощники — по своим. Клиентам напоминают только о сроке исполнения.
+          Администратор и главный бухгалтер получают напоминания по всем организациям, бухгалтеры и
+          помощники — по своим. Клиентам напоминают только о сроке исполнения.
         </p>
       </fieldset>
       <h3 className="pt-2 font-semibold">Прочее</h3>
@@ -128,13 +158,14 @@ export default function NotificationsTab({
         onChange={(backup_alert) => change({ backup_alert })}
       />
       <p className="text-sm text-slate-500 dark:text-slate-400">
-        Сервис видит только копии, созданные командой make backup. Если вы копируете весь
-        сервер другим способом, выключите.
+        Сервис видит только копии, созданные командой make backup. Если вы копируете весь сервер
+        другим способом, выключите.
       </p>
       <ErrorText error={save.error} />
       <Button
         disabled={
           days === null ||
+          markersBad ||
           signatureDays === null ||
           receiptDays === null ||
           responseDays === null ||

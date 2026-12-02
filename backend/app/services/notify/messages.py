@@ -5,7 +5,7 @@ from datetime import date
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
-from app.core.settings_store import AppSettings
+from app.core.settings_store import AppSettings, get_store
 from app.models import Company, Demand, Task
 
 MESSAGE_LIMIT = 4000
@@ -25,13 +25,14 @@ def short(day: date) -> str:
     return f"{day:%d.%m}"
 
 
-def marker(due: date, current: date) -> str:
-    """Цветной кружок по числу дней до срока: 7 и больше — зелёный, 2–6 — жёлтый,
-    1, день срока и просрочка — красный."""
+def marker(due: date, current: date, settings: AppSettings | None = None) -> str:
+    """Цветной кружок по числу дней до срока. Границы — в настройках уведомлений
+    (по умолчанию: 7 и больше — зелёный, 2–6 — жёлтый, остальное и просрочка — красный)."""
+    notifications = (settings or get_store().get()).notifications
     left = (due - current).days
-    if left >= 7:
+    if left >= notifications.marker_green_days:
         return "🟢"
-    return "🟡" if left >= 2 else "🔴"
+    return "🟡" if left >= notifications.marker_yellow_days else "🔴"
 
 
 def task_line(task: Task, company: Company | None, current: date) -> str:

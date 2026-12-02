@@ -141,6 +141,16 @@ class NotificationSettings(Section):
     demand_notify_clients: bool = True
     # напоминать администратору, если «make backup» давно не создавал копию
     backup_alert: bool = True
+    # цвет кружка в сообщениях по числу дней до срока: не меньше green — зелёный,
+    # не меньше yellow — жёлтый, меньше (и просрочка) — красный
+    marker_green_days: int = Field(7, ge=2, le=365)
+    marker_yellow_days: int = Field(2, ge=1, le=364)
+
+    @model_validator(mode="after")
+    def marker_order(self):
+        if self.marker_yellow_days >= self.marker_green_days:
+            raise ValueError("жёлтый кружок должен начинаться раньше зелёного: укажите меньше дней")
+        return self
 
     @model_validator(mode="before")
     @classmethod

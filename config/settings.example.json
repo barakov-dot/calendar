@@ -43,7 +43,9 @@
     "demand_notify_assistants": true,
     "assistant_reminders": false,
     "demand_notify_clients": true,
-    "backup_alert": true
+    "backup_alert": true,
+    "marker_green_days": 7,
+    "marker_yellow_days": 2
   },
   "tasks": {
     "generation_horizon_months_ahead": 15,

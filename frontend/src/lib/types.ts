@@ -75,6 +75,8 @@ export interface AppSettings {
     demand_notify_clients: boolean
     assistant_reminders: boolean
     backup_alert: boolean
+    marker_green_days: number
+    marker_yellow_days: number
   }
 }
 

@@ -1,10 +1,12 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.config import get_config
-from app.core.settings_store import get_store
+from app.core.settings_store import AppSettings, get_store
+from app.core.settings_store import NotificationSettings as NotificationsSection
 from app.models import CompanyMember, Notification, NotificationSettings, Role, Task
 from app.services.calendar.workdays import load_missing_years
 from app.services.notify.messages import marker
@@ -337,6 +339,21 @@ async def test_unlinked_client_gets_nothing(db, world, bot, telegram):
 )
 def test_colour_of_circle(left, circle):
     assert marker(day(left), TODAY) == circle
+
+
+@pytest.mark.parametrize(
+    ("left", "circle"),
+    [(30, "🟢"), (14, "🟢"), (13, "🟡"), (5, "🟡"), (4, "🔴"), (0, "🔴"), (-3, "🔴")],
+)
+def test_colour_of_circle_follows_settings(left, circle):
+    custom = AppSettings(notifications={"marker_green_days": 14, "marker_yellow_days": 5})
+    assert marker(day(left), TODAY, custom) == circle
+
+
+@pytest.mark.parametrize(("green", "yellow"), [(5, 5), (3, 7), (7, 0), (1, 1)])
+def test_marker_days_must_be_ordered(green, yellow):
+    with pytest.raises(ValidationError):
+        NotificationsSection(marker_green_days=green, marker_yellow_days=yellow)
 
 
 async def test_circles_in_every_list(db, world, bot, telegram):
