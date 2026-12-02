@@ -217,15 +217,21 @@ def clip(text: str) -> str:
     return text if len(text) <= MESSAGE_LIMIT else text[: MESSAGE_LIMIT - 1] + "…"
 
 
-def overview(header: str, rows: list[tuple[Task, Company | None]], current: date) -> str | None:
-    """Просроченное и ближайшие дни, по датам. None — сообщать нечего."""
+def overview(
+    header: str, rows: list[tuple[Task, Company | None]], current: date, days: int = 7
+) -> str | None:
+    """Просроченное и ближайшие дни, по датам, с количеством. None — сообщать нечего."""
     parts = []
     late = [row for row in rows if row[0].due_date < current]
     if late:
-        parts.append(block(f"🔴 {bold('Просрочено')}", late, overdue=True))
-    for due in sorted({row[0].due_date for row in rows if row[0].due_date >= current}):
+        parts.append(block(f"🔴 {bold(f'Просрочено: {len(late)}')}", late, overdue=True))
+    coming = [row for row in rows if row[0].due_date >= current]
+    if coming:
+        title = "Сегодня" if days == 0 else f"Ближайшие {days} {days_word(days)}"
+        parts.append(bold(f"{title}: {len(coming)}"))
+    for due in sorted({row[0].due_date for row in coming}):
         heading = f"{marker(due, current)} {bold(date_phrase(due, current))}"
-        parts.append(block(heading, [row for row in rows if row[0].due_date == due]))
+        parts.append(block(heading, [row for row in coming if row[0].due_date == due]))
     return clip("\n\n".join([header, *parts])) if parts else None
 
 

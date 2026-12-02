@@ -621,8 +621,9 @@ async def test_overview_groups_by_date(db, world):
     assert text == "\n\n".join(
         [
             "Доброе утро",
-            f"🔴 \ue000Просрочено\ue001\n\ue000Оплата:\ue001 Старое — 33 333,34 ₽\n{name}"
+            f"🔴 \ue000Просрочено: 1\ue001\n\ue000Оплата:\ue001 Старое — 33 333,34 ₽\n{name}"
             " — срок был 25.11",
+            "\ue000Ближайшие 7 дней: 3\ue001",
             f"🔴 \ue000Завтра, 27 ноября\ue001\n\ue000Сдача отчётности\ue001 "
             f"по НДФЛ за период 23–30 ноября 2026 г.\n{name}"
             f"\n\n\ue000Оплата:\ue001 Налог\n{name}",
@@ -693,3 +694,12 @@ def test_preview_texts_use_settings_and_invented_data():
     assert "Просрочено" in plain and "Завтра, 27 ноября" in plain
     assert len(entities) >= 5 and "\ue000" not in plain
     assert "Оплата — завтра, 27 ноября" in client_text
+
+
+async def test_overview_counts_for_today_command(db, world):
+    company = world["company"]
+    rows = [(await add_task(db, company, TODAY, title="Сегодняшнее"), company)]
+
+    text = overview("Сегодня", rows, TODAY, days=0)
+
+    assert "\ue000Сегодня: 1\ue001" in text and "Просрочено" not in text

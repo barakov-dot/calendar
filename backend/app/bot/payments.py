@@ -69,7 +69,7 @@ def build_router(store: SettingsStore) -> Router:
                 # клиенту — только платежи, прошлые долги показывает приложение
                 query = query.where(Task.kind == TaskKind.PAYMENT, Task.due_date >= current)
             rows = [(task, company) for task, company in await db.execute(query)]
-        text = messages.overview(f"{title} на {messages.short(current)}", rows, current)
+        text = messages.overview(f"{title} на {messages.short(current)}", rows, current, days)
         plain, entities = messages.render(text or NOTHING)
         await message.answer(
             plain,
