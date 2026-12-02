@@ -145,6 +145,14 @@ class NotificationSettings(Section):
     # не меньше yellow — жёлтый, меньше (и просрочка) — красный
     marker_green_days: int = Field(7, ge=2, le=365)
     marker_yellow_days: int = Field(2, ge=1, le=364)
+    # жирная подпись в начале строки сообщения (двоеточие добавляется само); пусто — без подписи
+    label_payment: str = Field("Оплата", max_length=40)
+    label_report: str = Field("Сдача отчётности", max_length=40)
+
+    @field_validator("label_payment", "label_report")
+    @classmethod
+    def clean_label(cls, value: str) -> str:
+        return value.strip().rstrip(":").strip()
 
     @model_validator(mode="after")
     def marker_order(self):

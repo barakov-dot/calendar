@@ -110,6 +110,24 @@ export default function NotificationsTab({
           </p>
         )}
       </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-sm font-medium">Подпись в начале строки сообщения</legend>
+        <Field
+          label="Для платежей"
+          maxLength={40}
+          value={form.label_payment}
+          onChange={(event) => change({ label_payment: event.target.value })}
+        />
+        <Field
+          label="Для отчётов и уведомлений"
+          maxLength={40}
+          value={form.label_report}
+          onChange={(event) => change({ label_report: event.target.value })}
+        />
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Выделяется жирным, двоеточие добавится само. Пустое поле — без подписи.
+        </p>
+      </fieldset>
       <Checkbox
         label="Присылать помощникам напоминания о сроках по их организациям"
         checked={form.assistant_reminders}

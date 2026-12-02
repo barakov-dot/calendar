@@ -64,17 +64,20 @@ def render(text: str) -> tuple[str, list[MessageEntity]]:
     return "".join(plain), entities
 
 
-def action_label(task: Task) -> str:
-    """Что нужно сделать: жирная подпись в начале строки."""
+def action_label(task: Task, settings: AppSettings | None = None) -> str:
+    """Что нужно сделать: жирная подпись в начале строки (текст — в настройках)."""
+    notifications = (settings or get_store().get()).notifications
     if task.kind == TaskKind.PAYMENT:
-        return bold("Платить:") + " "
-    if task.kind in (TaskKind.REPORT, TaskKind.NOTICE):
-        return bold("Сдать отчёт:") + " "
-    return ""
+        label = notifications.label_payment
+    elif task.kind in (TaskKind.REPORT, TaskKind.NOTICE):
+        label = notifications.label_report
+    else:
+        label = ""
+    return bold(f"{label}:") + " " if label else ""
 
 
 def display_title(task: Task) -> str:
-    """Название без хвоста «: уведомление» — вместо него в начале строки «Сдать отчёт»."""
+    """Название без хвоста «: уведомление» — вместо него в начале строки подпись из настроек."""
     title = task.title
     if task.kind in (TaskKind.REPORT, TaskKind.NOTICE) and title.endswith(": уведомление"):
         return title[: -len(": уведомление")]

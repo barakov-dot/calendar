@@ -45,7 +45,9 @@
     "demand_notify_clients": true,
     "backup_alert": true,
     "marker_green_days": 7,
-    "marker_yellow_days": 2
+    "marker_yellow_days": 2,
+    "label_payment": "Оплата",
+    "label_report": "Сдача отчётности"
   },
   "tasks": {
     "generation_horizon_months_ahead": 15,

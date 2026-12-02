@@ -77,6 +77,8 @@ export interface AppSettings {
     backup_alert: boolean
     marker_green_days: number
     marker_yellow_days: number
+    label_payment: string
+    label_report: string
   }
 }
 

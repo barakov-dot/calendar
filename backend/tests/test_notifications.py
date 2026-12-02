@@ -9,7 +9,7 @@ from app.core.settings_store import AppSettings, get_store
 from app.core.settings_store import NotificationSettings as NotificationsSection
 from app.models import CompanyMember, Notification, NotificationSettings, Role, Task
 from app.services.calendar.workdays import load_missing_years
-from app.services.notify.messages import bold, marker, render, task_line
+from app.services.notify.messages import action_label, bold, marker, render, task_line
 from app.services.notify.planner import plan, workdays_until
 from app.services.notify.queue import enqueue
 from app.services.notify.sender import deliver
@@ -200,7 +200,7 @@ async def test_messages_and_buttons(db, world, bot, telegram):
         chat: (text, kb) for (chat, text), kb in zip(telegram.sent, telegram.keyboards, strict=True)
     }
     text, buttons = sent[200]
-    assert text.startswith("🟢 Платить: ООО «Ромашка»: до 03.12 — Налог — 33 333,34 ₽")
+    assert text.startswith("🟢 Оплата: ООО «Ромашка»: до 03.12 — Налог — 33 333,34 ₽")
     assert "Реквизиты у бухгалтера" in text
     assert [b["text"] for b in buttons] == ["Оплатил", "Открыть календарь"]
     assert buttons[1]["web_app"]["url"] == "https://cal.example/"
@@ -497,29 +497,29 @@ async def test_overdue_survives_new_year_holidays(db, world):
 
 
 def test_render_turns_marks_into_bold_entities():
-    text, entities = render(f"🔴 {bold('Платить:')} ООО: налог")
+    text, entities = render(f"🔴 {bold('Оплата:')} ООО: налог")
 
-    assert text == "🔴 Платить: ООО: налог"
+    assert text == "🔴 Оплата: ООО: налог"
     # эмодзи занимает два знака UTF-16
-    assert [(e.type, e.offset, e.length) for e in entities] == [("bold", 3, 8)]
+    assert [(e.type, e.offset, e.length) for e in entities] == [("bold", 3, 7)]
 
 
 def test_render_ignores_broken_marks():
-    cut = bold("Платить:")[:-1]  # конец пометки обрезан
-    assert render(f"{cut} х") == ("Платить: х", [])
+    cut = bold("Оплата:")[:-1]  # конец пометки обрезан
+    assert render(f"{cut} х") == ("Оплата: х", [])
 
 
 @pytest.mark.parametrize(
     ("kind", "title", "label", "shown"),
     [
-        ("payment", "НДС за 3 квартал", "Платить:", "НДС за 3 квартал"),
+        ("payment", "НДС за 3 квартал", "Оплата:", "НДС за 3 квартал"),
         (
             "notice",
             "НДФЛ с 23-го до конца месяца (ноябрь 2026): уведомление",
-            "Сдать отчёт:",
+            "Сдача отчётности:",
             "НДФЛ с 23-го до конца месяца (ноябрь 2026)",
         ),
-        ("report", "Отчёт: уведомление", "Сдать отчёт:", "Отчёт"),
+        ("report", "Отчёт: уведомление", "Сдача отчётности:", "Отчёт"),
         ("other", "Позвонить клиенту", None, "Позвонить клиенту"),
     ],
 )
@@ -528,8 +528,8 @@ async def test_task_line_starts_with_action(db, world, kind, title, label, shown
 
     text, entities = render(task_line(task, world["company"], TODAY))
 
-    assert f" {label} " in text if label else "Платить" not in text
-    assert ("Сдать отчёт" in text) is (label == "Сдать отчёт:")
+    assert f" {label} " in text if label else "Оплата" not in text
+    assert ("Сдача отчётности" in text) is (label == "Сдача отчётности:")
     assert f": {shown} (до " in text
     assert len(entities) == (1 if label else 0)
 
@@ -543,11 +543,20 @@ async def test_digest_sends_bold_action(db, world, bot, telegram):
 
     index = next(i for i, (_, text) in enumerate(telegram.sent) if text.startswith("Доброе утро"))
     text = telegram.sent[index][1]
-    assert "Сдать отчёт: " in text and "Платить: " in text and "\ue000" not in text
+    assert "Сдача отчётности: " in text and "Оплата: " in text and "\ue000" not in text
     bold_parts = {
         text.encode("utf-16-le")[e["offset"] * 2 : (e["offset"] + e["length"]) * 2].decode(
             "utf-16-le"
         )
         for e in telegram.entities[index]
     }
-    assert bold_parts == {"Сдать отчёт:", "Платить:"}
+    assert bold_parts == {"Сдача отчётности:", "Оплата:"}
+
+
+async def test_labels_follow_settings(db, world):
+    custom = AppSettings(notifications={"label_payment": " К оплате: ", "label_report": ""})
+    pay = await add_task(db, world["company"], day(3))
+    report = await add_task(db, world["company"], day(3), kind="report", title="Отчёт")
+
+    assert render(action_label(pay, custom))[0] == "К оплате: "
+    assert action_label(report, custom) == ""
