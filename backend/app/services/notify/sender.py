@@ -456,10 +456,12 @@ def _postpone(rows: list[Notification], now: datetime, seconds: float, error: st
 
 
 async def _transmit(bot: Bot, chat_id: int, message: Message):
+    text, entities = messages.render(message.text)
     if message.document is None:
         return await bot.send_message(
             chat_id,
-            message.text,
+            text,
+            entities=entities or None,
             reply_markup=message.keyboard,
             request_timeout=REQUEST_TIMEOUT,
         )
@@ -467,7 +469,8 @@ async def _transmit(bot: Bot, chat_id: int, message: Message):
     return await bot.send_document(
         chat_id,
         BufferedInputFile(data, filename),
-        caption=message.text,
+        caption=text,
+        caption_entities=entities or None,
         reply_markup=message.keyboard,
         # файл передаётся дольше обычного сообщения
         request_timeout=REQUEST_TIMEOUT * 3,

@@ -3,10 +3,10 @@
 from collections.abc import Iterable
 from datetime import date
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, MessageEntity, WebAppInfo
 
 from app.core.settings_store import AppSettings, get_store
-from app.models import Company, Demand, Task
+from app.models import Company, Demand, Task, TaskKind
 
 MESSAGE_LIMIT = 4000
 LINES_PER_SECTION = 15
@@ -35,10 +35,56 @@ def marker(due: date, current: date, settings: AppSettings | None = None) -> str
     return "🟡" if left >= notifications.marker_yellow_days else "🔴"
 
 
+# Текст остаётся без разметки: жирное помечается служебными символами и превращается
+# в entities при отправке (render), поэтому названия из базы по-прежнему не разбираются.
+BOLD_ON = "\ue000"
+BOLD_OFF = "\ue001"
+
+
+def bold(text: str) -> str:
+    return f"{BOLD_ON}{text}{BOLD_OFF}"
+
+
+def render(text: str) -> tuple[str, list[MessageEntity]]:
+    """Убирает пометки жирного и возвращает чистый текст и entities (смещения в UTF-16)."""
+    plain: list[str] = []
+    entities: list[MessageEntity] = []
+    offset = 0  # в единицах UTF-16
+    start: int | None = None
+    for char in text:
+        if char == BOLD_ON:
+            start = offset
+        elif char == BOLD_OFF:
+            if start is not None and offset > start:
+                entities.append(MessageEntity(type="bold", offset=start, length=offset - start))
+            start = None
+        else:
+            plain.append(char)
+            offset += 2 if ord(char) > 0xFFFF else 1
+    return "".join(plain), entities
+
+
+def action_label(task: Task) -> str:
+    """Что нужно сделать: жирная подпись в начале строки."""
+    if task.kind == TaskKind.PAYMENT:
+        return bold("Платить:") + " "
+    if task.kind in (TaskKind.REPORT, TaskKind.NOTICE):
+        return bold("Сдать отчёт:") + " "
+    return ""
+
+
+def display_title(task: Task) -> str:
+    """Название без хвоста «: уведомление» — вместо него в начале строки «Сдать отчёт»."""
+    title = task.title
+    if task.kind in (TaskKind.REPORT, TaskKind.NOTICE) and title.endswith(": уведомление"):
+        return title[: -len(": уведомление")]
+    return title
+
+
 def task_line(task: Task, company: Company | None, current: date) -> str:
     parts = [
-        f"{marker(task.due_date, current)} {company_name(company)}: {task.title} "
-        f"(до {short(task.due_date)})"
+        f"{marker(task.due_date, current)} {action_label(task)}{company_name(company)}: "
+        f"{display_title(task)} (до {short(task.due_date)})"
     ]
     if task.amount_kopecks is not None:
         parts.append(money(task.amount_kopecks))
@@ -132,8 +178,11 @@ def client_reminder(task: Task, company: Company, current: date) -> str:
     elif task.due_date == current:
         start = f"сегодня, {short(task.due_date)}, срок оплаты"
     else:
-        start = f"до {short(task.due_date)} оплатить"
-    text = f"{marker(task.due_date, current)} {company_name(company)}: {start} — {task.title}"
+        start = f"до {short(task.due_date)}"
+    text = (
+        f"{marker(task.due_date, current)} {action_label(task)}{company_name(company)}: "
+        f"{start} — {task.title}"
+    )
     if task.postponed_from:
         text += f" (перенесено с {short(task.postponed_from)})"
     if task.amount_kopecks is not None:
