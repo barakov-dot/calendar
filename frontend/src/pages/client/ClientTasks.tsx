@@ -7,6 +7,7 @@ import { formatDate, formatKopecks } from '../../lib/company'
 import {
   clientStatus,
   daysBetween,
+  dayTitle,
   relativeDay,
   type Task,
   toneOf,
@@ -23,15 +24,39 @@ function leftColor(due: string, today: string): string {
   return days <= 1 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'
 }
 
-/** Задачи глазами клиента: что, сколько, до какого числа и оплачено ли. */
+const LIST =
+  'divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900'
+
+/** Задачи глазами клиента по дням: что, сколько, до какого числа и оплачено ли. */
 export default function ClientTasks({ tasks, today }: { tasks: Task[]; today: string }) {
-  if (tasks.length === 0) return <p className="text-sm">Ничего нет.</p>
+  if (tasks.length === 0) return <p className="px-1 text-sm">Ничего нет.</p>
+  // порядок задаёт вызывающий: в истории новые сверху
+  const days = [...new Set(tasks.map((task) => task.due_date))]
   return (
-    <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-      {tasks.map((task) => (
-        <ClientTask key={task.id} task={task} today={today} />
-      ))}
-    </ul>
+    <div className="space-y-4">
+      {days.map((date) => {
+        const items = tasks.filter((task) => task.due_date === date)
+        // сколько осталось — только если на эту дату есть что-то предстоящее или пропущенное
+        const waiting = items.some((task) => ['planned', 'overdue'].includes(toneOf(task, today)))
+        return (
+          <section key={date} className="space-y-2">
+            <div className="flex flex-wrap items-baseline gap-x-2 px-1">
+              <h3 className="font-semibold">{dayTitle(date, today)}</h3>
+              {waiting && (
+                <span className={`text-sm font-medium ${leftColor(date, today)}`}>
+                  {relativeDay(date, today)}
+                </span>
+              )}
+            </div>
+            <ul className={LIST}>
+              {items.map((task) => (
+                <ClientTask key={task.id} task={task} today={today} />
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
   )
 }
 
@@ -45,19 +70,14 @@ function ClientTask({ task, today }: { task: Task; today: string }) {
   const tone = toneOf(task, today)
 
   return (
-    <li className="space-y-2 py-3">
+    <li className="space-y-2 p-3">
       <Link to={`/tasks/${task.id}`} className="block">
-        <span className="block font-medium">
-          до {formatDate(task.due_date)}
-          {task.amount_kopecks != null && ` — ${formatKopecks(task.amount_kopecks)}`}
-        </span>
-        {/* сколько осталось — только у того, что ещё предстоит или пропущено */}
-        {(tone === 'planned' || tone === 'overdue') && (
-          <span className={`block text-sm font-medium ${leftColor(task.due_date, today)}`}>
-            {relativeDay(task.due_date, today)}
+        <span className="block font-medium break-words">{task.title}</span>
+        {task.amount_kopecks != null && (
+          <span className="block text-lg font-semibold tabular-nums">
+            {formatKopecks(task.amount_kopecks)}
           </span>
         )}
-        <span className="block text-sm break-words">{task.title}</span>
         <span className="block text-sm text-slate-500 dark:text-slate-400">
           {task.company_name}
         </span>

@@ -1,6 +1,7 @@
-import { Card, ErrorText } from '../../components/ui'
+import { ErrorText } from '../../components/ui'
 import { addDays, todayIso } from '../../lib/tasks'
 import { useTasks } from '../../lib/useTasks'
+import ClientSection from './ClientSection'
 import ClientTasks from './ClientTasks'
 import CompanySwitcher from './CompanySwitcher'
 import { useCompanyChoice } from './useCompanyChoice'
@@ -16,9 +17,9 @@ export default function ClientHistory() {
     <div className="space-y-4">
       <CompanySwitcher choice={choice} />
       <ErrorText error={tasks.error} />
-      <Card title="Выполнено за год">
+      <ClientSection title="Выполнено за год">
         {tasks.data && <ClientTasks tasks={done} today={today} />}
-      </Card>
+      </ClientSection>
     </div>
   )
 }

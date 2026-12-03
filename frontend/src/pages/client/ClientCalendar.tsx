@@ -1,10 +1,10 @@
 import { useState } from 'react'
 
 import MonthGrid from '../../components/MonthGrid'
-import { Button, Card, ErrorText } from '../../components/ui'
-import { formatDate } from '../../lib/company'
+import { Button, ErrorText } from '../../components/ui'
 import { addMonths, monthEnd, monthTitle, todayIso } from '../../lib/tasks'
 import { useTasks } from '../../lib/useTasks'
+import ClientSection from './ClientSection'
 import ClientTasks from './ClientTasks'
 import CompanySwitcher from './CompanySwitcher'
 import { useCompanyChoice } from './useCompanyChoice'
@@ -40,7 +40,7 @@ export default function ClientCalendar() {
       </div>
       <ErrorText error={tasks.error} />
       <MonthGrid month={month} tasks={items} today={today} selected={selected} onSelect={setDay} />
-      <Card title={selected ? formatDate(selected) : 'Весь месяц'}>
+      <ClientSection title={selected ? 'Выбранный день' : 'Весь месяц'}>
         {selected && (
           <Button variant="secondary" onClick={() => setDay(null)}>
             Показать весь месяц
@@ -50,7 +50,7 @@ export default function ClientCalendar() {
           tasks={selected ? items.filter((task) => task.due_date === selected) : items}
           today={today}
         />
-      </Card>
+      </ClientSection>
     </div>
   )
 }

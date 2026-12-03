@@ -1,6 +1,7 @@
-import { Card, ErrorText } from '../../components/ui'
+import { ErrorText } from '../../components/ui'
 import { addDays, todayIso } from '../../lib/tasks'
 import { useTasks } from '../../lib/useTasks'
+import ClientSection from './ClientSection'
 import ClientTasks from './ClientTasks'
 import CompanySwitcher from './CompanySwitcher'
 import { useCompanyChoice } from './useCompanyChoice'
@@ -24,23 +25,23 @@ export default function ClientPayments() {
   const overdue = items.filter((task) => task.due_date < today)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <CompanySwitcher choice={choice} />
       <ErrorText error={open.error ?? paid.error} />
       {overdue.length > 0 && (
-        <Card title="Срок прошёл">
+        <ClientSection title="Срок прошёл">
           <ClientTasks tasks={overdue} today={today} />
-        </Card>
+        </ClientSection>
       )}
-      <Card title="К оплате">
+      <ClientSection title="К оплате">
         {open.data && (
           <ClientTasks tasks={items.filter((task) => task.due_date >= today)} today={today} />
         )}
-      </Card>
+      </ClientSection>
       {paid.data && paid.data.items.length > 0 && (
-        <Card title="Оплачено за последний месяц">
+        <ClientSection title="Оплачено за последний месяц">
           <ClientTasks tasks={paid.data.items} today={today} />
-        </Card>
+        </ClientSection>
       )}
     </div>
   )

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 
 import Attachments from '../../components/Attachments'
-import { Card, ErrorText } from '../../components/ui'
+import { ErrorText } from '../../components/ui'
 import { api } from '../../lib/api'
 import { type Task, todayIso } from '../../lib/tasks'
 import ClientTasks from './ClientTasks'
@@ -24,14 +24,14 @@ export default function ClientTaskPage() {
       </Link>
       <ErrorText error={task.error} />
       {task.data && (
-        <Card>
+        <div className="space-y-3">
           <ClientTasks tasks={[task.data]} today={todayIso()} />
           {task.data.source_ref && (
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Основание: {task.data.source_ref}
             </p>
           )}
-        </Card>
+        </div>
       )}
       {task.data?.kind === 'payment' && <Attachments taskId={id} />}
     </div>

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
-import { addDays, clientStatus, type Task, todayIso } from '../../lib/tasks'
+import { addDays, clientStatus, dayTitle, type Task, todayIso } from '../../lib/tasks'
 import ClientPayments from './ClientPayments'
 
 const task = (id: number, extra: Partial<Task>) =>
@@ -78,6 +78,22 @@ describe('платежи клиента', () => {
     screen.getByText('сегодня')
     screen.getByText('2 дня назад')
     expect(screen.queryByText('через 5 дней')).toBeNull()
+  })
+
+  it('разделяет платежи по дням', async () => {
+    cleanup()
+    const near = addDays(todayIso(), 3)
+    const far = addDays(todayIso(), 9)
+    setup([task(1, { due_date: near }), task(2, { due_date: near }), task(3, { due_date: far })])
+
+    const days = await screen.findAllByRole('heading', { level: 3 })
+
+    expect(days.map((day) => day.textContent)).toEqual([
+      dayTitle(near, todayIso()),
+      dayTitle(far, todayIso()),
+    ])
+    const first = days[0].closest('section')!
+    expect(within(first).getAllByRole('listitem')).toHaveLength(2)
   })
 
   it('называет статусы по-клиентски', () => {
