@@ -39,7 +39,7 @@ NOT_PUBLISHED = (
 @dataclass(frozen=True)
 class AusnTax:
     month: date
-    # None — записывать нечего: начисления нет или оно ещё обрабатывается
+    # None — записывать нечего: начисления или суммы в нём нет
     kopecks: int | None
     source: str
     warnings: list[str]
@@ -79,10 +79,11 @@ def _compose(month: date, rows: list[dict], calculations: list[dict]) -> AusnTax
         warnings.append(
             f"Неизвестный вид начисления в 1С ({', '.join(unknown)}): сумма не загружается."
         )
-    elif any(row.get("ВОбработке") for row in rows):
-        warnings.append("Начисление в 1С ещё обрабатывается: сумма не загружается.")
     elif rows:
         total = sum(_row_kopecks(row) for row in rows)
+        # Признак «в обработке» сам по себе не мешает: помощник АУСН в 1С показывает
+        # такую сумму как данные ФНС. Предупреждаем, если расчёт её не подтверждает.
+        busy = any(row.get("ВОбработке") for row in rows)
         if len(rows) > 1 or any(_kopecks(row.get("Уменьшено")) for row in rows):
             accrued = sum(_row_kopecks(row | {"Уменьшено": 0}) for row in rows)
             warnings.append(
@@ -90,8 +91,16 @@ def _compose(month: date, rows: list[dict], calculations: list[dict]) -> AusnTax
                 f"к уплате {money(total)}. Сверьте с помощником АУСН в 1С."
             )
         if total <= 0:
-            warnings.append("Налог к уплате за этот месяц равен нулю: платёж не меняется.")
+            warnings.append(
+                "Начисление в 1С ещё обрабатывается, суммы в нём нет."
+                if busy
+                else "Налог к уплате за этот месяц равен нулю: платёж не меняется."
+            )
             total = None
+        elif busy and not any(_kopecks(item.get("Сумма")) == total for item in calculations[:1]):
+            warnings.append(
+                "В 1С начисление помечено «в обработке». Сверьте сумму с помощником АУСН."
+            )
 
     for found in calculations[:1]:
         calculated = _kopecks(found.get("Сумма"))

@@ -156,7 +156,8 @@ async def test_button_shows_and_writes_the_month(client, db, world):
             85000,
             "корректировки или уменьшения",
         ),
-        ([accrual("2026-11", 1000, busy=True)], None, "ещё обрабатывается"),
+        ([accrual("2026-11", 1000, busy=True)], 100000, "помечено «в обработке»"),
+        ([accrual("2026-11", 0, busy=True)], None, "ещё обрабатывается"),
         ([accrual("2026-11", 1000, "Новое")], None, "Неизвестный вид"),
         ([accrual("2026-11", 100, reduced=100)], None, "равен нулю"),
     ],
@@ -191,6 +192,17 @@ async def test_calculation_is_only_for_comparison(client, world):
 
     world["fake"].missing = {ausn.CALCULATION}
     assert (await post(client, world, "preview", {"month": "2026-11"})).status_code == 200
+
+
+async def test_busy_accrual_confirmed_by_calculation_loads_quietly(client, world):
+    world["fake"].accruals = [accrual("2026-11", 1000, busy=True)]
+    world["fake"].calculations = [
+        {"НалоговыйПериод": "2026-11-01T00:00:00", "Сумма": "1000", "СтавкаНалога": 8}
+    ]
+
+    body = (await post(client, world, "preview", {"month": "2026-11"})).json()
+
+    assert (body["rows"][0]["new_kopecks"], body["warnings"]) == (100000, [])
 
 
 async def test_unpublished_register_is_explained(client, world):
