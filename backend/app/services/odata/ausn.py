@@ -69,6 +69,20 @@ def _row_kopecks(row: dict) -> int:
     return accrued - reduced
 
 
+def _details(rows: list[dict], calculations: list[dict]) -> str:
+    """Что лежит в регистрах 1С: по этому видно, откуда взялась сумма."""
+    lines = []
+    for row in rows:
+        line = (
+            f"{row['ТипНачисления']}: начислено {money(_kopecks(row.get('Начислено')))}, "
+            f"уменьшено {money(_kopecks(row.get('Уменьшено')))}, "
+            f"оплачено {money(_kopecks(row.get('Оплачено')))}"
+        )
+        lines.append(line + (", в обработке" if row.get("ВОбработке") else ""))
+    lines += [f"расчёт налога: {money(_kopecks(item.get('Сумма')))}" for item in calculations]
+    return "В 1С — " + "; ".join(lines) + "."
+
+
 def _compose(month: date, rows: list[dict], calculations: list[dict]) -> AusnTax:
     warnings: list[str] = []
     asked = _asked(rows)
@@ -84,23 +98,36 @@ def _compose(month: date, rows: list[dict], calculations: list[dict]) -> AusnTax
         # Признак «в обработке» сам по себе не мешает: помощник АУСН в 1С показывает
         # такую сумму как данные ФНС. Предупреждаем, если расчёт её не подтверждает.
         busy = any(row.get("ВОбработке") for row in rows)
-        if len(rows) > 1 or any(_kopecks(row.get("Уменьшено")) for row in rows):
-            accrued = sum(_row_kopecks(row | {"Уменьшено": 0}) for row in rows)
+        accrued = sum(_row_kopecks(row | {"Уменьшено": 0}) for row in rows)
+        # окончательные суммы расчёта: по ним помощник АУСН в 1С показывает налог к оплате
+        calculated_sums = {
+            _kopecks(item.get("Сумма"))
+            for item in calculations
+            if not item.get("ПредварительныйРасчет")
+        }
+        if total <= 0 < accrued and accrued in calculated_sums:
+            total = accrued
             warnings.append(
-                f"Есть корректировки или уменьшения: начислено с корректировками {money(accrued)}, "
-                f"к уплате {money(total)}. Сверьте с помощником АУСН в 1С."
+                f"В начислениях 1С вся сумма отмечена как уменьшение, а расчёт налога — "
+                f"{money(total)}. Берётся сумма расчёта, как в помощнике АУСН. "
+                + _details(rows, calculations)
             )
-        if total <= 0:
+        elif total <= 0:
             warnings.append(
-                "Начисление в 1С ещё обрабатывается, суммы в нём нет."
-                if busy
-                else "Налог к уплате за этот месяц равен нулю: платёж не меняется."
+                "Налог к уплате за этот месяц равен нулю: платёж не меняется. "
+                + _details(rows, calculations)
             )
             total = None
-        elif busy and not any(_kopecks(item.get("Сумма")) == total for item in calculations[:1]):
-            warnings.append(
-                "В 1С начисление помечено «в обработке». Сверьте сумму с помощником АУСН."
-            )
+        else:
+            if len(rows) > 1 or any(_kopecks(row.get("Уменьшено")) for row in rows):
+                warnings.append(
+                    f"Есть корректировки или уменьшения: начислено с корректировками "
+                    f"{money(accrued)}, к уплате {money(total)}. Сверьте с помощником АУСН в 1С."
+                )
+            if busy and total not in calculated_sums:
+                warnings.append(
+                    "В 1С начисление помечено «в обработке». Сверьте сумму с помощником АУСН."
+                )
 
     for found in calculations[:1]:
         calculated = _kopecks(found.get("Сумма"))

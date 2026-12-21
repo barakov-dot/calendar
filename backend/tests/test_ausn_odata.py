@@ -157,9 +157,9 @@ async def test_button_shows_and_writes_the_month(client, db, world):
             "корректировки или уменьшения",
         ),
         ([accrual("2026-11", 1000, busy=True)], 100000, "помечено «в обработке»"),
-        ([accrual("2026-11", 0, busy=True)], None, "ещё обрабатывается"),
+        ([accrual("2026-11", 0, busy=True)], None, "равен нулю"),
         ([accrual("2026-11", 1000, "Новое")], None, "Неизвестный вид"),
-        ([accrual("2026-11", 100, reduced=100)], None, "равен нулю"),
+        ([accrual("2026-11", 100, reduced=100)], None, "уменьшено 100,00"),
     ],
 )
 async def test_unusual_accruals(client, world, accruals, expected, warning):
@@ -203,6 +203,32 @@ async def test_busy_accrual_confirmed_by_calculation_loads_quietly(client, world
     body = (await post(client, world, "preview", {"month": "2026-11"})).json()
 
     assert (body["rows"][0]["new_kopecks"], body["warnings"]) == (100000, [])
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [accrual("2026-11", 1000, reduced=1000, busy=True)],
+        [
+            accrual("2026-11", 1000),
+            accrual("2026-11", 0, "КорректировкаНаУменьшение", reduced=1000, number=2),
+        ],
+    ],
+)
+async def test_full_reduction_takes_the_calculated_tax(client, world, rows):
+    calculation = {"НалоговыйПериод": "2026-11-01T00:00:00", "Сумма": "1000", "СтавкаНалога": 8}
+    world["fake"].accruals = rows
+    world["fake"].calculations = [calculation]
+
+    body = (await post(client, world, "preview", {"month": "2026-11"})).json()
+
+    assert body["rows"][0]["new_kopecks"] == 100000
+    assert "Берётся сумма расчёта" in " ".join(body["warnings"])
+
+    # предварительный расчёт суммой к уплате не считается
+    world["fake"].calculations = [calculation | {"ПредварительныйРасчет": True}]
+    body = (await post(client, world, "preview", {"month": "2026-11"})).json()
+    assert body["rows"][0]["new_kopecks"] is None
 
 
 async def test_unpublished_register_is_explained(client, world):
