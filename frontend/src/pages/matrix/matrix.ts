@@ -7,6 +7,8 @@ export interface MatrixColumn {
   due_date: string
   /** Платёж из своей задачи или напоминания: аренда и т. п. */
   own_payment: boolean
+  /** Свой платёж или патент: складывается в общий столбец «Прочие платежи». */
+  other_payment?: boolean
 }
 
 export interface MatrixCell {
@@ -18,6 +20,41 @@ export interface MatrixCell {
   amount_kopecks: number | null
   before_start: boolean
   postponed: boolean
+}
+
+const KIND_ORDER: TaskKind[] = ['notice', 'report', 'payment', 'other']
+
+/**
+ * Свои платежи и патенты из отдельных столбцов собираются в «Прочие платежи» — по одному
+ * на дату. Название исходного столбца остаётся у клетки: по нему видно, за что платёж.
+ */
+export function mergePayments(columns: MatrixColumn[], cells: MatrixCell[]) {
+  const source = new Map(columns.map((column) => [column.key, column]))
+  const merged = new Map<string, MatrixColumn>()
+  const placed = cells.flatMap((cell) => {
+    const column = source.get(cell.column)
+    if (!column) return []
+    if (!column.other_payment) return [{ ...cell, what: column.title, other: false }]
+    const key = `other ${cell.due_date}`
+    merged.set(key, {
+      key,
+      title: 'Прочие платежи',
+      kind: 'payment',
+      due_date: cell.due_date,
+      own_payment: false,
+      other_payment: true,
+    })
+    return [{ ...cell, column: key, what: column.title, other: true }]
+  })
+  // общий столбец — после платежей по налогам того же дня
+  const rank = (column: MatrixColumn) =>
+    KIND_ORDER.indexOf(column.kind) + (column.other_payment ? 0.5 : 0)
+  return {
+    columns: [...columns.filter((column) => !column.other_payment), ...merged.values()].sort(
+      (a, b) => a.due_date.localeCompare(b.due_date) || rank(a) - rank(b),
+    ),
+    cells: placed,
+  }
 }
 
 export interface Matrix {

@@ -22,6 +22,7 @@ class Column(BaseModel):
     due_date: date
     # платёж из своей задачи или напоминания
     own_payment: bool
+    other_payment: bool
 
 
 class Row(BaseModel):

@@ -122,6 +122,21 @@ async def test_own_payments_are_marked(client, db, world):
     }
 
 
+async def test_patents_and_own_payments_go_to_the_common_column(client, db, world):
+    company = world["alpha"]
+    await add(db, company, "Патент", "payment", **rule(rule_code="patent_payment"))
+    await add(db, company, "НДС", "payment", **rule(rule_code="vat"))
+    await add(db, company, "Аренда", "payment")
+
+    found = await matrix(client, world["first"])
+
+    assert {column["title"]: column["other_payment"] for column in found["columns"]} == {
+        "Патент": True,
+        "Аренда": True,
+        "НДС": False,
+    }
+
+
 async def test_period_is_checked(client, world):
     headers = auth(world["admin"])
     for params in (

@@ -42,8 +42,11 @@ const data: Matrix = {
   ],
 }
 
-function setup() {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data))))
+function setup(matrix: Matrix = data) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(matrix))),
+  )
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
@@ -66,6 +69,38 @@ describe('сводная таблица', () => {
     screen.getByRole('link', { name: /Альфа: НДС — запланировано, срок 28.12.2026, 100,00/ })
     expect(screen.getByRole('link', { name: /Старое — не требуется/ }).textContent).toBe('✕')
     screen.getByRole('rowheader', { name: 'Бета' })
+  })
+
+  it('складывает свои платежи и патенты в один столбец на дату и сразу поясняет', async () => {
+    const other = (key: string, title: string, own_payment: boolean) => ({
+      key,
+      title,
+      kind: 'payment' as const,
+      due_date: '2026-12-28',
+      own_payment,
+      other_payment: true,
+    })
+    const user = setup({
+      ...data,
+      columns: [other('p', 'Патент № 1', false), other('r', 'Аренда склада', true)],
+      cells: [
+        cell(21, 'p', { due_date: '2026-12-28', amount_kopecks: 500_00 }),
+        cell(22, 'r', { company_id: 2, due_date: '2026-12-28' }),
+      ],
+    })
+    await user.click(await screen.findByLabelText(/Скрывать свои платежи/))
+
+    expect(screen.getAllByRole('columnheader', { name: /Прочие платежи/ })).toHaveLength(1)
+    const link = screen.getByRole('link', { name: /Бета: Аренда склада/ })
+    await user.hover(link)
+    expect(screen.getByRole('tooltip').textContent).toContain('Аренда склада')
+    await user.unhover(link)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    // скрытие своих платежей оставляет в столбце патенты
+    await user.click(screen.getByLabelText(/Скрывать свои платежи/))
+    expect(screen.queryByRole('link', { name: /Аренда склада/ })).toBeNull()
+    screen.getByRole('link', { name: /Альфа: Патент № 1/ })
   })
 
   it('отбирает платежи и ищет организацию', async () => {

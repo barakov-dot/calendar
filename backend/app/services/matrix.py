@@ -9,6 +9,9 @@ from app.core.permissions import accessible_company_ids_query, visible_task_cond
 from app.models import Company, Task, TaskKind, TaskSource, User
 from app.services.task_state import before_start
 
+# платежи по патентам: у каждого патента свой срок и название, отдельные столбцы
+# растягивали бы таблицу
+PATENT_RULE = "patent_payment"
 # порядок столбцов с одним сроком: сначала документы, потом платежи
 KIND_ORDER = (TaskKind.NOTICE, TaskKind.REPORT, TaskKind.PAYMENT, TaskKind.OTHER)
 
@@ -53,13 +56,16 @@ async def build(
     for task, company in rows:
         key = _column_key(task)
         column = columns.get(key)
+        own_payment = task.source == TaskSource.CUSTOM and task.kind == TaskKind.PAYMENT
         if column is None or column["moved"] and not task.due_overridden:
             columns[key] = {
                 "key": key,
                 "title": task.title,
                 "kind": task.kind,
                 # платёж, заведённый людьми (аренда и т. п.), а не по налоговым правилам
-                "own_payment": task.source == TaskSource.CUSTOM and task.kind == TaskKind.PAYMENT,
+                "own_payment": own_payment,
+                # на странице такие столбцы складываются в «Прочие платежи» по датам
+                "other_payment": own_payment or task.rule_code == PATENT_RULE,
                 # дата в заголовке — обычная, а не перенесённая у одной организации
                 "due_date": task.due_date,
                 "moved": task.due_overridden,

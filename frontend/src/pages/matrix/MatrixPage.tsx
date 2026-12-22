@@ -13,6 +13,7 @@ import {
   type Matrix,
   type MatrixCell,
   type MatrixColumn,
+  mergePayments,
   type Period,
   PERIOD_NAMES,
   periodDates,
@@ -164,12 +165,18 @@ function Table({
   const used = new Set(
     data.cells.filter((cell) => ids.has(cell.company_id)).map((cell) => cell.column),
   )
-  const columns = data.columns.filter(
+  const shown = data.columns.filter(
     (column) =>
       used.has(column.key) && matches(show, column.kind) && !(hideOwn && column.own_payment),
   )
-  const cells = new Map<string, MatrixCell[]>()
-  for (const cell of data.cells) {
+  const merged = mergePayments(
+    shown,
+    data.cells.filter((cell) => ids.has(cell.company_id)),
+  )
+  const columns = merged.columns
+  const [hint, setHint] = useState<Hint | null>(null)
+  const cells = new Map<string, typeof merged.cells>()
+  for (const cell of merged.cells) {
     const key = `${cell.company_id} ${cell.column}`
     cells.set(key, [...(cells.get(key) ?? []), cell])
   }
@@ -238,6 +245,7 @@ function Table({
       </div>
       <div
         ref={box}
+        onScroll={() => setHint(null)}
         className="relative max-h-[calc(100dvh-13rem)] min-h-64 overflow-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
       >
         <table className="w-max border-separate border-spacing-0 text-sm">
@@ -292,7 +300,9 @@ function Table({
                           key={cell.task_id}
                           cell={cell}
                           today={data.today}
-                          label={`${company.name}: ${column.title}`}
+                          company={company.name}
+                          what={cell.what}
+                          onHint={cell.other ? setHint : undefined}
                         />
                       ))}
                     </div>
@@ -304,6 +314,7 @@ function Table({
         </table>
         {companies.length === 0 && <p className="p-3 text-sm">Ничего не найдено.</p>}
       </div>
+      {hint && <Tooltip hint={hint} />}
     </div>
   )
 }
@@ -334,17 +345,84 @@ function ColumnHead({
   )
 }
 
-function Filled({ cell, today, label }: { cell: MatrixCell; today: string; label: string }) {
+/** Подсказка «за что платёж»: появляется сразу, в отличие от системной. */
+interface Hint {
+  what: string
+  company: string
+  state: string
+  x: number
+  y: number
+  /** У нижнего края окна подсказка открывается над клеткой. */
+  above: boolean
+}
+
+const HINT_WIDTH = 260
+
+function Tooltip({ hint }: { hint: Hint }) {
+  return (
+    <div
+      role="tooltip"
+      style={{
+        left: hint.x,
+        top: hint.y,
+        width: HINT_WIDTH,
+        transform: hint.above ? 'translateY(-100%)' : undefined,
+      }}
+      className="pointer-events-none fixed z-50 rounded-lg border border-slate-300 bg-white p-2 text-xs shadow-lg dark:border-slate-600 dark:bg-slate-800"
+    >
+      <p className="font-medium">{hint.what}</p>
+      <p className="text-slate-600 dark:text-slate-300">{hint.company}</p>
+      <p className="text-slate-600 dark:text-slate-300">{hint.state}</p>
+    </div>
+  )
+}
+
+function Filled({
+  cell,
+  today,
+  company,
+  what,
+  onHint,
+}: {
+  cell: MatrixCell
+  today: string
+  company: string
+  what: string
+  onHint?: (hint: Hint | null) => void
+}) {
   const tone = toneOf(cell, today)
   const amount =
     cell.amount_kopecks != null && tone !== 'skipped' ? formatKopecks(cell.amount_kopecks) : null
-  const text = `${label} — ${tone === 'closed' ? STATUS_NAMES[cell.status].toLowerCase() : NAMES[tone]}, срок ${formatDate(cell.due_date)}${cell.postponed ? ' (перенесено)' : ''}${amount ? `, ${amount}` : ''}`
+  const status = tone === 'closed' ? STATUS_NAMES[cell.status].toLowerCase() : NAMES[tone]
+  const due = `срок ${formatDate(cell.due_date)}${cell.postponed ? ' (перенесено)' : ''}`
+  const text = `${company}: ${what} — ${status}, ${due}${amount ? `, ${amount}` : ''}`
+  const show = (event: { currentTarget: HTMLElement }) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const above = rect.bottom > window.innerHeight - 140
+    onHint?.({
+      what,
+      company: amount ? `${company} · ${amount}` : company,
+      state: `${status}, ${due}`,
+      x: Math.max(
+        8,
+        Math.min(rect.left + rect.width / 2 - HINT_WIDTH / 2, window.innerWidth - HINT_WIDTH - 8),
+      ),
+      y: above ? rect.top - 4 : rect.bottom + 4,
+      above,
+    })
+  }
+  const hide = () => onHint?.(null)
   return (
     <Link
       to={`/tasks/${cell.task_id}`}
       aria-label={text}
-      title={text}
-      className={`flex flex-1 items-center justify-center gap-1 px-1 hover:brightness-95 ${CELL[tone]}`}
+      // своя подсказка заменяет системную, иначе они накладываются
+      title={onHint ? undefined : text}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+      className={`flex flex-1 items-center justify-center gap-1 px-1 hover:brightness-95 [&+a]:border-t [&+a]:border-white dark:[&+a]:border-slate-900 ${CELL[tone]}`}
     >
       {tone === 'planned' && cell.postponed && (
         <span className="text-xs whitespace-nowrap">→ {formatDate(cell.due_date).slice(0, 5)}</span>
