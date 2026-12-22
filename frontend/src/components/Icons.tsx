@@ -57,6 +57,11 @@ export const UploadIcon = (props: Props) => (
     <path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 15v5h15v-5" />
   </Icon>
 )
+export const InboxIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M3.5 13.5 6 5h12l2.5 8.5v5.5h-17zM3.5 13.5H9a3 3 0 0 0 6 0h5.5" />
+  </Icon>
+)
 export const DemandIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M12.2 11v4M12.2 17.8h.01" />

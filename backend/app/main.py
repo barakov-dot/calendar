@@ -15,6 +15,7 @@ from app.api import (
     declarations,
     demands,
     dev,
+    documents,
     health,
     matrix,
     me,
@@ -88,6 +89,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     modules = (
         attachments,
         declarations,
+        documents,
         demands,
         odata,
         payroll,

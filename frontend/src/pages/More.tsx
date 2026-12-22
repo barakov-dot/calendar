@@ -8,6 +8,7 @@ import {
   ChevronIcon,
   GearIcon,
   GridIcon,
+  InboxIcon,
   KeyIcon,
   ReportIcon,
   SendIcon,
@@ -28,6 +29,7 @@ function items(user: User): Item[] {
   if (canEdit(user.role)) {
     list.push(
       ['/declarations', 'Декларации', 'Суммы из XML: НДС, прибыль, УСН', UploadIcon],
+      ['/uploads', 'Загрузка', 'Счета на оплату и аванс из PDF', InboxIcon],
       ['/preferences', 'Уведомления', 'Что и когда присылает бот', BellIcon],
     )
   }

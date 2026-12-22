@@ -17,6 +17,7 @@ import {
   DemandIcon,
   GearIcon,
   GridIcon,
+  InboxIcon,
   HistoryIcon,
   KeyIcon,
   ListIcon,
@@ -44,7 +45,15 @@ interface Entry {
 /** Разделы, открываемые из «Настроек». */
 const INSIDE_MORE = ['/preferences', '/accountants', '/settings']
 /** На широком экране эти разделы есть в самом меню, на телефоне — в «Настройках». */
-const IN_SIDEBAR = ['/signatures', '/declarations', '/reminders', '/reports', '/users', '/broadcasts']
+const IN_SIDEBAR = [
+  '/signatures',
+  '/declarations',
+  '/uploads',
+  '/reminders',
+  '/reports',
+  '/users',
+  '/broadcasts',
+]
 
 function Badge({ count, label = 'требуют внимания' }: { count?: number; label?: string }) {
   return count ? (
@@ -149,7 +158,10 @@ function StaffLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
   // на телефоне эти разделы открываются из «Настроек»
   const wide: Entry[] = [
     ...(canEdit(user.role)
-      ? [{ to: '/declarations', title: 'Декларации', Symbol: UploadIcon }]
+      ? [
+          { to: '/declarations', title: 'Декларации', Symbol: UploadIcon },
+          { to: '/uploads', title: 'Загрузка', Symbol: InboxIcon },
+        ]
       : []),
     { to: '/signatures', title: 'ЭЦП', Symbol: KeyIcon },
     { to: '/reminders', title: 'Напоминания', Symbol: BellIcon },

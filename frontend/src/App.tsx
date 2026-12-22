@@ -26,6 +26,7 @@ import CalendarPage from './pages/tasks/CalendarPage'
 import SignaturesPage from './pages/signatures/SignaturesPage'
 import Broadcasts from './pages/users/Broadcasts'
 import UserCard from './pages/users/UserCard'
+import Uploads from './pages/uploads/Uploads'
 import UsersList from './pages/users/UsersList'
 import MyTasks from './pages/tasks/MyTasks'
 import NewTask from './pages/tasks/NewTask'
@@ -93,6 +94,7 @@ export default function App() {
                   <>
                     <Route path="my" element={<MyTasks />} />
                     <Route path="declarations" element={<Declarations />} />
+                    <Route path="uploads" element={<Uploads />} />
                     <Route path="tasks/new" element={<NewTask />} />
                     <Route path="companies/new" element={<NewCompany user={user} />} />
                   </>
