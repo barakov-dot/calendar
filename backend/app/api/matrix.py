@@ -1,7 +1,7 @@
 """Сводная таблица сроков. Сотрудникам и клиентам — по доступным им организациям."""
 
 from datetime import date, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
@@ -22,7 +22,7 @@ class Column(BaseModel):
     due_date: date
     # платёж из своей задачи или напоминания
     own_payment: bool
-    other_payment: bool
+    group: Literal["payments", "demands"] | None
 
 
 class Row(BaseModel):

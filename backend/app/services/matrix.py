@@ -44,8 +44,7 @@ async def build(
         .where(
             visible_task_condition(user, show_notices),
             active,
-            # у требований и подписей свои разделы: каждый из них дал бы отдельный столбец
-            Task.demand_id.is_(None),
+            # у подписей свой раздел: каждая дала бы отдельный столбец
             Task.signature_id.is_(None),
             Task.due_date.between(date_from, date_to),
         )
@@ -56,7 +55,18 @@ async def build(
     for task, company in rows:
         key = _column_key(task)
         column = columns.get(key)
-        own_payment = task.source == TaskSource.CUSTOM and task.kind == TaskKind.PAYMENT
+        demand = task.demand_id is not None
+        # задачи требований заведены как свои, но скрывать их вместе с арендой нельзя
+        own_payment = (
+            task.source == TaskSource.CUSTOM and task.kind == TaskKind.PAYMENT and not demand
+        )
+        # в какой общий столбец на странице складывается этот; пусто — остаётся отдельным
+        if task.kind == TaskKind.PAYMENT and (
+            own_payment or demand or task.rule_code == PATENT_RULE
+        ):
+            group = "payments"
+        else:
+            group = "demands" if demand else None
         if column is None or column["moved"] and not task.due_overridden:
             columns[key] = {
                 "key": key,
@@ -64,8 +74,7 @@ async def build(
                 "kind": task.kind,
                 # платёж, заведённый людьми (аренда и т. п.), а не по налоговым правилам
                 "own_payment": own_payment,
-                # на странице такие столбцы складываются в «Прочие платежи» по датам
-                "other_payment": own_payment or task.rule_code == PATENT_RULE,
+                "group": group,
                 # дата в заголовке — обычная, а не перенесённая у одной организации
                 "due_date": task.due_date,
                 "moved": task.due_overridden,

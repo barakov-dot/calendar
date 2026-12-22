@@ -13,7 +13,7 @@ import {
   type Matrix,
   type MatrixCell,
   type MatrixColumn,
-  mergePayments,
+  mergeColumns,
   type Period,
   PERIOD_NAMES,
   periodDates,
@@ -169,7 +169,7 @@ function Table({
     (column) =>
       used.has(column.key) && matches(show, column.kind) && !(hideOwn && column.own_payment),
   )
-  const merged = mergePayments(
+  const merged = mergeColumns(
     shown,
     data.cells.filter((cell) => ids.has(cell.company_id)),
   )
@@ -302,7 +302,7 @@ function Table({
                           today={data.today}
                           company={company.name}
                           what={cell.what}
-                          onHint={cell.other ? setHint : undefined}
+                          onHint={cell.common ? setHint : undefined}
                         />
                       ))}
                     </div>
@@ -345,7 +345,7 @@ function ColumnHead({
   )
 }
 
-/** Подсказка «за что платёж»: появляется сразу, в отличие от системной. */
+/** Подсказка «что это за задача»: появляется сразу, в отличие от системной. */
 interface Hint {
   what: string
   company: string

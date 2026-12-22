@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from app.models import Role, Task
+from app.models import Demand, Role, Task
 from tests.factories import assign, auth, link_client, make_company, make_user
 
 pytestmark = pytest.mark.usefixtures("secrets")
@@ -130,11 +130,35 @@ async def test_patents_and_own_payments_go_to_the_common_column(client, db, worl
 
     found = await matrix(client, world["first"])
 
-    assert {column["title"]: column["other_payment"] for column in found["columns"]} == {
-        "Патент": True,
-        "Аренда": True,
-        "НДС": False,
+    assert {column["title"]: column["group"] for column in found["columns"]} == {
+        "Патент": "payments",
+        "Аренда": "payments",
+        "НДС": None,
     }
+
+
+async def test_demands_are_shown_in_common_columns(client, db, world):
+    alpha = world["alpha"]
+    demand = Demand(
+        company_id=alpha.id,
+        knd="1160001",
+        doc_date=DUE,
+        sent_date=DUE,
+        receipt_date=DUE,
+        created_by=world["first"].id,
+    )
+    db.add(demand)
+    await db.commit()
+    common = {"demand_id": demand.id, "client_visible": False}
+    await add(db, alpha, "Уплатить", "payment", demand_step="response", **common)
+    await add(db, alpha, "Квитанция", "other", demand_step="receipt", **common)
+
+    found = await matrix(client, world["first"])
+
+    assert {
+        column["title"]: (column["group"], column["own_payment"]) for column in found["columns"]
+    } == {"Уплатить": ("payments", False), "Квитанция": ("demands", False)}
+    assert (await matrix(client, world["payer"]))["columns"] == []
 
 
 async def test_period_is_checked(client, world):

@@ -78,7 +78,7 @@ describe('сводная таблица', () => {
       kind: 'payment' as const,
       due_date: '2026-12-28',
       own_payment,
-      other_payment: true,
+      group: 'payments' as const,
     })
     const user = setup({
       ...data,
@@ -101,6 +101,30 @@ describe('сводная таблица', () => {
     await user.click(screen.getByLabelText(/Скрывать свои платежи/))
     expect(screen.queryByRole('link', { name: /Аренда склада/ })).toBeNull()
     screen.getByRole('link', { name: /Альфа: Патент № 1/ })
+  })
+
+  it('показывает требования при скрытых своих платежах', async () => {
+    const common = (key: string, title: string, group: 'payments' | 'demands') => ({
+      key,
+      title,
+      kind: group === 'payments' ? ('payment' as const) : ('other' as const),
+      due_date: '2026-12-28',
+      own_payment: false,
+      group,
+    })
+    setup({
+      ...data,
+      columns: [common('u', 'Уплатить', 'payments'), common('k', 'Квитанция', 'demands')],
+      cells: [
+        cell(31, 'u', { due_date: '2026-12-28', amount_kopecks: 700_00 }),
+        cell(32, 'k', { due_date: '2026-12-28' }),
+      ],
+    })
+
+    await screen.findByRole('columnheader', { name: /Прочие платежи/ })
+    screen.getByRole('columnheader', { name: /Требования/ })
+    screen.getByRole('link', { name: /Альфа: Уплатить — запланировано/ })
+    screen.getByRole('link', { name: /Альфа: Квитанция/ })
   })
 
   it('отбирает платежи и ищет организацию', async () => {
