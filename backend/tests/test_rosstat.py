@@ -2,6 +2,7 @@
 
 import json
 import ssl
+import subprocess
 from datetime import UTC, date, datetime
 
 import httpx
@@ -202,7 +203,7 @@ def test_certificate_error_is_explained():
 
     import asyncio
 
-    with pytest.raises(rosstat.Unavailable, match="сертификат Минцифры"):
+    with pytest.raises(rosstat.Unavailable, match="корневой и выпускающий"):
         asyncio.run(run())
 
 
@@ -241,6 +242,69 @@ async def test_company_tab_shows_forms_and_manual_refresh(client, db, world, mon
     assert (await client.delete(task, headers=headers)).status_code == 422
     done = await client.patch(task, json={"status": "done"}, headers=headers)
     assert done.status_code == 200
+
+
+def _chain(folder):
+    """Корневой → выпускающий → сайт, как у Росстата. Выдуманные, на один день."""
+
+    def make(name, issuer=None, extension="basicConstraints=critical,CA:TRUE"):
+        key, cert, ext = (folder / f"{name}.{kind}" for kind in ("key", "pem", "ext"))
+        ext.write_text(extension)
+        request = ["openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", f"/CN={name}"]
+        csr = folder / f"{name}.csr"
+        subprocess.run([*request, "-keyout", key, "-out", csr], check=True, capture_output=True)
+        signer = (
+            ["-CA", folder / f"{issuer}.pem", "-CAkey", folder / f"{issuer}.key", "-CAcreateserial"]
+            if issuer
+            else ["-signkey", key]
+        )
+        subprocess.run(
+            ["openssl", "x509", "-req", "-in", csr, *signer, "-days", "1", "-extfile", ext]
+            + ["-out", cert],
+            check=True,
+            capture_output=True,
+        )
+
+    make("root")
+    make("sub", "root")
+    make("site", "sub", "subjectAltName=DNS:site.test")
+
+
+def _handshake(context, folder):
+    server = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    # сайт отдаёт только свой сертификат, без выпускающего
+    server.load_cert_chain(folder / "site.pem", folder / "site.key")
+    pipes = [ssl.MemoryBIO() for _ in range(2)]
+    ends = [
+        context.wrap_bio(pipes[0], pipes[1], server_hostname="site.test"),
+        server.wrap_bio(pipes[1], pipes[0], server_side=True),
+    ]
+    for _ in range(5):
+        for end in ends:
+            try:
+                end.do_handshake()
+            except ssl.SSLWantReadError:
+                pass
+
+
+async def test_root_and_issuing_certificates_work_together(client, world, tmp_path):
+    headers = auth(world["admin"])
+    url = "/api/admin/rosstat"
+    _chain(tmp_path)
+
+    root = (tmp_path / "root.pem").read_bytes()
+    await client.post(f"{url}/certificate", content=root, headers=headers)
+    with pytest.raises(ssl.SSLCertVerificationError):
+        _handshake(rosstat._context(rosstat._certificate()), tmp_path)
+
+    # второй файл добавляется к первому, в том числе в двоичном виде
+    der = ssl.PEM_cert_to_DER_cert((tmp_path / "sub.pem").read_text())
+    for _ in range(2):
+        await client.post(f"{url}/certificate", content=der, headers=headers)
+    _handshake(rosstat._context(rosstat._certificate()), tmp_path)
+
+    status = (await client.get(url, headers=headers)).json()
+    assert sorted(status["certificates"]) == ["root", "sub"]
 
 
 async def test_admin_certificate_and_queue(client, db, world):

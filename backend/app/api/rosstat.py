@@ -52,6 +52,7 @@ class CompanyForms(BaseModel):
 
 class RosstatStatus(BaseModel):
     has_certificate: bool
+    certificates: list[str]
     total: int
     checked: int
     failed: int
@@ -134,6 +135,7 @@ async def read_status(_: AdminUser, db: Database) -> RosstatStatus:
     errors = {message: count for message, count in rows}
     return RosstatStatus(
         has_certificate=rosstat.certificate_path().is_file(),
+        certificates=rosstat.certificate_names(),
         total=total,
         checked=checked,
         failed=sum(errors.values()),

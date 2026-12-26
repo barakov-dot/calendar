@@ -9,6 +9,7 @@ import { useSaveSettings } from './useSettings'
 
 interface Status {
   has_certificate: boolean
+  certificates: string[]
   total: number
   checked: number
   failed: number
@@ -32,8 +33,12 @@ export default function RosstatTab({ saved }: { saved: AppSettings['rosstat'] })
   })
   const reload = () => void queryClient.invalidateQueries({ queryKey: ['rosstat-status'] })
   const upload = useMutation({
-    mutationFn: (file: File) => api('/admin/rosstat/certificate', { method: 'POST', file }),
-    onSuccess: reload,
+    // по одному: каждый добавляется к уже загруженным
+    mutationFn: async (files: File[]) => {
+      for (const file of files) await api('/admin/rosstat/certificate', { method: 'POST', file })
+    },
+    onSuccess: () => check.reset(),
+    onSettled: reload,
   })
   const remove = useMutation({
     mutationFn: () => api('/admin/rosstat/certificate', { method: 'DELETE' }),
@@ -79,21 +84,23 @@ export default function RosstatTab({ saved }: { saved: AppSettings['rosstat'] })
 
       <Card title="Сертификат сайта">
         <p className="text-sm">
-          Сайт Росстата подписан удостоверяющим центром Минцифры. Скачайте «Корневой
-          сертификат» на gosuslugi.ru/crt и загрузите сюда. Он используется только для
-          обращений к Росстату.
+          Сайт Росстата подписан удостоверяющим центром Минцифры. Нужны два файла с
+          gosuslugi.ru/crt: корневой сертификат (Russian Trusted Root CA) и выпускающий
+          (Russian Trusted Sub CA). Они используются только для обращений к Росстату.
         </p>
         {data && (
           <Alert kind={data.has_certificate ? 'success' : 'warning'}>
-            {data.has_certificate ? 'Сертификат загружен.' : 'Сертификат не загружен.'}
+            {data.has_certificate
+              ? `Загружено: ${data.certificates.join(', ') || 'файл не читается'}.`
+              : 'Сертификаты не загружены.'}
           </Alert>
         )}
         <FileDrop
-          title={data?.has_certificate ? 'Заменить сертификат' : 'Загрузить сертификат'}
+          title={data?.has_certificate ? 'Добавить сертификат' : 'Загрузить сертификаты'}
           hint="Файл .cer, .crt или .pem"
           accept=".cer,.crt,.pem,.der"
           disabled={upload.isPending}
-          onFiles={([file]) => upload.mutate(file)}
+          onFiles={(files) => upload.mutate(files)}
         />
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" disabled={check.isPending} onClick={() => check.mutate()}>
@@ -103,10 +110,10 @@ export default function RosstatTab({ saved }: { saved: AppSettings['rosstat'] })
             <Button
               variant="danger"
               onClick={() => {
-                if (window.confirm('Удалить сертификат?')) remove.mutate()
+                if (window.confirm('Удалить все загруженные сертификаты?')) remove.mutate()
               }}
             >
-              Удалить сертификат
+              Удалить сертификаты
             </Button>
           )}
         </div>

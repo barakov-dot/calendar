@@ -3,8 +3,12 @@
 Сайт подписан Национальным удостоверяющим центром Минцифры. Его корневой сертификат
 администратор загружает в настройках; он действует только для этих запросов. Проверка
 сертификата не отключается.
+
+Сервер Росстата отдаёт только свой сертификат, без промежуточного, поэтому кроме корневого
+нужен выпускающий (Russian Trusted Sub CA): все загруженные сертификаты складываются в один файл.
 """
 
+import re
 import ssl
 from pathlib import Path
 from typing import Any
@@ -17,6 +21,7 @@ BASE_URL = "https://websbor.rosstat.gov.ru/webstat/api/gs"
 # коды записей статрегистра: 1 — организация, 4 — ИП; остальные — подразделения
 HEAD_TYPES = (1, 4)
 CERTIFICATE_MAX_BYTES = 100 * 1024
+PEM_BLOCK = re.compile(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.DOTALL)
 
 
 class RosstatError(Exception):
@@ -31,27 +36,58 @@ def certificate_path() -> Path:
     return Path(get_config().settings_path).parent / "rosstat-ca.cer"
 
 
+def _blocks(data: bytes) -> list[str]:
+    """Сертификаты из файла в виде PEM. PEM — текстом, DER (обычный .cer) — байтами."""
+    if b"-----BEGIN" not in data:
+        return [ssl.DER_cert_to_PEM_cert(data).strip()]
+    return [block.strip() for block in PEM_BLOCK.findall(data.decode("ascii", errors="ignore"))]
+
+
 def _context(certificate: bytes | None) -> ssl.SSLContext:
     context = ssl.create_default_context()
     if certificate:
-        # PEM — текстом, DER (обычный .cer) — байтами
-        data: str | bytes = certificate
-        if b"-----BEGIN" in certificate:
-            data = certificate.decode("ascii", errors="ignore")
-        context.load_verify_locations(cadata=data)
+        context.load_verify_locations(cadata="\n".join(_blocks(certificate)))
     return context
 
 
 def save_certificate(data: bytes) -> None:
+    """Добавляет сертификаты к уже загруженным: нужны и корневой, и выпускающий."""
     if not data or len(data) > CERTIFICATE_MAX_BYTES:
         raise RosstatError("Это не похоже на файл сертификата")
     try:
-        _context(data)
+        added = _blocks(data)
+        _context_only("\n".join(added))
     except (ssl.SSLError, ValueError):
         raise RosstatError("Файл не читается как сертификат (.cer, .crt или .pem)") from None
+    try:
+        loaded = _blocks(_certificate() or b"-----BEGIN")
+        _context_only("\n".join(loaded or added))
+    except (ssl.SSLError, ValueError):
+        # прежний файл повреждён: заменяется новым
+        loaded = []
     path = certificate_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    path.write_text("\n".join(dict.fromkeys(loaded + added)) + "\n", encoding="ascii")
+
+
+def _context_only(pem: str) -> ssl.SSLContext:
+    """Пустой контекст только с этими сертификатами: проверка, что они читаются."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cadata=pem)
+    return context
+
+
+def certificate_names() -> list[str]:
+    """Названия загруженных сертификатов удостоверяющих центров."""
+    try:
+        data = _certificate()
+        found = _context_only("\n".join(_blocks(data))).get_ca_certs() if data else []
+    except (OSError, ssl.SSLError, ValueError):
+        return []
+    return [
+        dict(part[0] for part in item["subject"]).get("commonName", "без названия")
+        for item in found
+    ]
 
 
 def _certificate() -> bytes | None:
@@ -96,8 +132,8 @@ class Client:
         except httpx.HTTPError as error:
             if _is_certificate_error(error):
                 raise Unavailable(
-                    "Не проверен сертификат сайта Росстата: загрузите корневой сертификат "
-                    "Минцифры в настройках"
+                    "Не проверен сертификат сайта Росстата: в настройках нужны оба "
+                    "сертификата Минцифры — корневой и выпускающий"
                 ) from None
             raise Unavailable("Нет соединения с сайтом Росстата") from None
         if response.status_code >= 500 or response.status_code == 429:
