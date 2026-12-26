@@ -145,7 +145,8 @@ export default function RosstatTab({ saved }: { saved: AppSettings['rosstat'] })
         </Button>
         {runAll.isSuccess && (
           <Alert kind="success">
-            Поставлено в очередь. Организации проверяются по одной, начиная в течение минуты.
+            Поставлено в очередь. Организации проверяются по одной, примерно четыре в минуту,
+            чтобы Росстат не ограничил запросы.
           </Alert>
         )}
       </Card>

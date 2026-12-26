@@ -32,6 +32,15 @@ class Unavailable(RosstatError):
     """Нет связи с сервисом: остальные организации проверять сейчас бессмысленно."""
 
 
+class Throttled(Unavailable):
+    """Росстат ограничил число запросов (429): нужно подождать."""
+
+    def __init__(self, retry_after: str = "") -> None:
+        super().__init__("Росстат ограничил число запросов: повторите через несколько минут")
+        # сколько секунд просит подождать сам сайт; 0 — не сказал
+        self.retry_after = int(retry_after) if retry_after.isdecimal() else 0
+
+
 def certificate_path() -> Path:
     return Path(get_config().settings_path).parent / "rosstat-ca.cer"
 
@@ -136,7 +145,9 @@ class Client:
                     "сертификата Минцифры — корневой и выпускающий"
                 ) from None
             raise Unavailable("Нет соединения с сайтом Росстата") from None
-        if response.status_code >= 500 or response.status_code == 429:
+        if response.status_code == 429:
+            raise Throttled(response.headers.get("retry-after", ""))
+        if response.status_code >= 500:
             raise Unavailable(f"Росстат временно не отвечает (ошибка {response.status_code})")
         if response.is_error:
             raise RosstatError(f"Росстат вернул ошибку {response.status_code}")

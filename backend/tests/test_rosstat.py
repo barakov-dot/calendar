@@ -83,7 +83,7 @@ async def world(db):
 
 async def sync(db, site, now=NOW) -> int:
     async with site.client() as client:
-        return await run_due(db, get_store().get(), now, client, pause=0)
+        return await run_due(db, get_store().get(), now, client, pause=0, cooldown=0)
 
 
 async def forms_and_tasks(db):
@@ -182,6 +182,36 @@ async def test_unavailable_site_leaves_everything_queued(db, world):
     company = world["company"]
     await db.refresh(company)
     assert company.rosstat_checked_at is None and "503" in company.rosstat_error
+
+
+async def test_too_many_requests_is_waited_out(db, world):
+    site = Site([item(1)])
+    refusals = [429, 429]
+
+    def limited(request):
+        if refusals:
+            return httpx.Response(refusals.pop(), headers={"Retry-After": "30"})
+        return site(request)
+
+    async with rosstat.Client(5, httpx.MockTransport(limited)) as client:
+        count = await run_due(db, get_store().get(), NOW, client, pause=0, cooldown=0)
+
+    company = world["company"]
+    await db.refresh(company)
+    assert (count, company.rosstat_error) == (1, "")
+    assert len((await forms_and_tasks(db))[0]) == 1
+
+
+async def test_endless_refusals_leave_company_queued(db, world):
+    site = Site(status=429)
+
+    with pytest.raises(rosstat.Throttled, match="ограничил число запросов"):
+        await sync(db, site)
+
+    company = world["company"]
+    await db.refresh(company)
+    # первый запрос и три повтора
+    assert (company.rosstat_checked_at, len(site.requests)) == (None, 4)
 
 
 async def test_unknown_inn_is_recorded_and_not_retried_today(db, world):

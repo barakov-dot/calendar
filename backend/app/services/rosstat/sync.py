@@ -11,14 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.settings_store import AppSettings
 from app.models import Company, RosstatForm, Task, TaskKind, TaskSource, TaskStatus
 from app.services import tasks
-from app.services.rosstat.client import Client, RosstatError, Unavailable
+from app.services.rosstat.client import Client, RosstatError, Throttled, Unavailable
 from app.services.rosstat.parse import Form, parse_form
 from app.services.task_state import is_untouched
 
 logger = logging.getLogger(__name__)
 
-# пауза между организациями: сервис государственный и общий
-PAUSE_SECONDS = 2
+# пауза между организациями: сервис государственный и общий, при частых запросах отвечает 429
+PAUSE_SECONDS = 15
+# после 429: ожидание перед повтором, каждый следующий раз вдвое дольше
+COOLDOWN_SECONDS = 60
+COOLDOWN_LIMIT_SECONDS = 600
+RETRIES = 3
 FIELDS = (
     "index",
     "name",
@@ -126,12 +130,28 @@ def due_since(settings: AppSettings, now: datetime) -> datetime:
     return planned
 
 
+async def _refresh_patiently(
+    db: AsyncSession, client: Client, company: Company, cooldown: float
+) -> None:
+    """Как refresh_company, но пережидает ограничение числа запросов."""
+    for attempt in range(RETRIES):
+        try:
+            return await refresh_company(db, client, company)
+        except Throttled as error:
+            wait = max(cooldown * 2**attempt, error.retry_after if cooldown else 0)
+            wait = min(wait, COOLDOWN_LIMIT_SECONDS)
+            logger.info("Росстат ограничил запросы, ждём %s с", wait)
+            await asyncio.sleep(wait)
+    await refresh_company(db, client, company)
+
+
 async def run_due(
     db: AsyncSession,
     settings: AppSettings,
     now: datetime,
     client: Client,
     pause: float = PAUSE_SECONDS,
+    cooldown: float = COOLDOWN_SECONDS,
 ) -> int:
     """Проверяет организации, которые пора обновить. Возвращает их число.
 
@@ -155,7 +175,7 @@ async def run_due(
     for company_id in ids:
         company = await db.get(Company, company_id, populate_existing=True)
         try:
-            await refresh_company(db, client, company)
+            await _refresh_patiently(db, client, company, cooldown)
         except Unavailable:
             # эту организацию тоже нужно проверить, когда связь вернётся
             await db.execute(
